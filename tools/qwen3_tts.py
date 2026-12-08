@@ -209,11 +209,14 @@ def generate_audio(
         if not ref_text:
             return {"success": False, "error": "ref_text is required for voice cloning"}
 
-        ref_audio_url, ref_r2_key = upload_to_storage(ref_audio, "qwen3-tts/input")
-        if not ref_audio_url:
-            return {"success": False, "error": "Failed to upload reference audio"}
-        if ref_r2_key:
-            r2_keys_to_cleanup.append(ref_r2_key)
+        # The Modal app accepts the clip inline, so a voice sample never has to
+        # touch a public file host.
+        if cloud != "modal":
+            ref_audio_url, ref_r2_key = upload_to_storage(ref_audio, "qwen3-tts/input")
+            if not ref_audio_url:
+                return {"success": False, "error": "Failed to upload reference audio"}
+            if ref_r2_key:
+                r2_keys_to_cleanup.append(ref_r2_key)
 
     if verbose:
         print(f"Cloud provider: {cloud}", file=sys.stderr)
@@ -235,7 +238,10 @@ def generate_audio(
     }
 
     if mode == "clone":
-        payload["input"]["ref_audio_url"] = ref_audio_url
+        if ref_audio_url:
+            payload["input"]["ref_audio_url"] = ref_audio_url
+        else:
+            payload["input"]["ref_audio_base64"] = base64.b64encode(Path(ref_audio).read_bytes()).decode("ascii")
         payload["input"]["ref_text"] = ref_text
     elif mode == "voice_design":
         payload["input"]["instruct"] = design_instruct
