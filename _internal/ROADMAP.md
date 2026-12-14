@@ -1,237 +1,184 @@
 # Video Toolkit Roadmap
 
-This document tracks the development of claude-code-video-toolkit.
+What we're building next for agent-video-toolkit, and what shipped recently. Unscheduled ideas live in
+[`BACKLOG.md`](BACKLOG.md), every change in [`CHANGELOG.md`](CHANGELOG.md), and the full inventory (skills, tools,
+templates, components, their status) in [`toolkit-registry.json`](toolkit-registry.json).
 
-**Repository:** https://github.com/digitalsamba/claude-code-video-toolkit
-
----
-
-## Vision
-
-An open-source, AI-native video production workspace for Claude Code, featuring:
-- Reusable templates for common video types
-- Brand profiles for consistent visual identity
-- Claude skills providing deep domain knowledge
-- Automated asset pipelines (recording, conversion, audio generation)
-- Slash commands for guided workflows
+**Repository:** https://github.com/digitalsamba/agent-video-toolkit
 
 ---
 
-## Current Status
+## Status
 
-**Phase:** 3 - Templates & Brands (nearly complete)
-**Focus:** Additional templates (tutorial, changelog), testing
-**Recent:** Qwen3-TTS integration, sprint-review-v2 template, voice cloning, FilmGrain component
-
----
-
-## Phases
-
-### Phase 1: Foundation ✅ COMPLETE
-
-- [x] Sprint review template with theme system
-- [x] Config-driven video content
-- [x] `/video` slash command (unified project creation)
-- [x] Narrator PiP component
-- [x] Remotion skill (stable)
-- [x] ElevenLabs skill (stable)
-
-### Phase 2: Skills & Automation ✅ COMPLETE
-
-**Skills:**
-- [x] FFmpeg skill (beta)
-- [x] Playwright recording skill (beta)
-
-**Python Tools:**
-- [x] `voiceover.py` - CLI for ElevenLabs TTS
-- [x] `music.py` - CLI for background music
-- [x] `sfx.py` - CLI for sound effects
-
-**Commands:**
-- [x] `/generate-voiceover` - streamlined audio generation
-- [x] `/record-demo` - guided Playwright recording
-
-**Infrastructure:**
-- [x] Playwright recording setup (`playwright/`)
-- [x] Centralized config (env var with registry fallback)
-
-### Phase 2.5: Open Source Release ✅ COMPLETE
-
-- [x] Directory restructure for public release
-- [x] Brand profiles system (`brands/`)
-- [x] Environment variable support
-- [x] README, LICENSE (MIT), CONTRIBUTING.md
-- [x] Documentation (`docs/`)
-- [x] GitHub repo published
-
-### Phase 3: Templates & Brands 🔄 IN PROGRESS
-
-**Brand Profiles:**
-- [x] Default brand profile
-- [x] Digital Samba brand profile
-- [x] `/brand` command - list, edit, or create brands
-
-**Templates:**
-- [x] Product demo template
-- [x] `/video` command - unified project management
-- [x] `/template` command - list available templates
-- [x] Shared component library (`lib/`)
-- [ ] Tutorial template
-- [ ] Changelog/release notes template
-
-**Transitions Library:**
-- [x] Transitions library (`lib/transitions/`)
-- [x] Custom presentations: glitch, rgbSplit, zoomBlur, lightLeak, clockWipe, pixelate, checkerboard
-- [x] Re-exports official transitions: slide, fade, wipe, flip
-- [x] Transitions gallery showcase (`showcase/transitions/`)
-- [x] Documentation in Remotion skill and CLAUDE.md
-
-**Template-Brand Integration:**
-- [x] Brand loader utility (`lib/brand.ts`)
-- [x] Templates use `brand.ts` for theming
-- [x] `/video` generates brand.ts from selected brand
-
-**Multi-Session Project System:**
-- [x] Project schema (`lib/project/types.ts`)
-- [x] Filesystem reconciliation
-- [x] Auto-generated CLAUDE.md per project
-- [x] `/skills` command
-
-**Review & Validation:**
-- [x] `/scene-review` command - dedicated scene-by-scene review with Remotion Studio
-  - [x] Starts Remotion Studio for visual verification
-  - [x] Walks through scenes one by one (not summary tables)
-  - [x] Generic - works with any template's config
-  - [x] `/video` delegates to `/scene-review` when phase is `review`
-  - [x] `/generate-voiceover` warns if review incomplete
-- [ ] Pre-render review (timing, sync, polish)
-- [ ] Asset validation (ffprobe checks)
-- [ ] Enhancement suggestions
-- Note: `/review` name clashes with Claude Code built-in PR review - using `/scene-review`
-
-**Qwen3-TTS Integration:**
-- [x] `tools/qwen3_tts.py` — standalone CLI tool
-- [x] `voiceover.py --provider qwen3` — per-scene generation
-- [x] Docker image: `ghcr.io/conalmullan/video-toolkit-qwen3-tts:latest`
-- [x] 9 built-in speakers, tone presets, voice cloning
-- [x] `/voice-clone` command — record, test, save cloned voice to brand
-- [x] Temperature/top_p generation params for expressiveness control
-- [ ] Make Qwen3-TTS the default provider (replacing ElevenLabs)
-
-**Modal Cloud GPU Provider:**
-- [x] `tools/cloud_gpu.py` — shared provider abstraction (RunPod + Modal)
-- [x] `tools/file_transfer.py` — shared R2/fallback upload/download
-- [x] `--cloud runpod|modal` flag on all cloud GPU tools
-- [x] `docker/modal-qwen3-tts/app.py` — deployed, tested
-- [x] `docker/modal-flux2/app.py` — deployed, tested
-- [x] `docker/modal-upscale/app.py` — deployed, tested
-- [x] `docker/modal-image-edit/app.py` — deployed, tested
-- [x] `docker/modal-music-gen/app.py` — deployed, tested
-- [x] `docker/modal-sadtalker/app.py` — deployed, tested
-- [x] `--runpod` deprecated in upscale.py and dewatermark.py (alias for `--cloud runpod`)
-- [x] `voiceover.py` passes `--cloud` through to Qwen3-TTS
-- [x] `dewatermark.py` migrated to `cloud_gpu.py` (removed ~393 lines of inline RunPod code)
-- [ ] `docs/modal-setup.md` — setup guide for Modal deployment
-- [ ] Add `--setup --cloud modal` to tools (currently manual `modal deploy`)
-
-**Sprint Review v2:**
-- [x] `sprint-review-v2` template — composable scene-based architecture
-- [x] Modular scene components
-
-**Additional Components:**
-- [x] `FilmGrain` — SVG noise overlay for cinematic texture
-- [x] `MazeDecoration` — Animated isometric grid decoration
-
-**Contribution & Examples:**
-- [x] `/contribute` command
-- [x] `examples/` directory
-- [x] CONTRIBUTORS.md
-
-**Testing:**
-- [x] Test new project creation with scene-centric flow
-- [ ] Test project resumption (multi-session)
-- [ ] Verify filesystem reconciliation
-- [x] Verify CLAUDE.md auto-generation
-
-**Registry & Roadmap Alignment:**
-- [x] Update skill status table to include all current skills
-- [x] Add Qwen3-TTS to roadmap phases
-- [x] Document `remotion-official` skill sync from upstream (remotion-dev/skills) in roadmap
-- [x] Update Metrics section
-
-### Phase 4: Polish & Advanced
-
-**Output & Accessibility:**
-- [ ] Multi-format output (MP4, WebM, GIF, social formats)
-- [ ] Subtitle generation from voiceover scripts
-- [ ] Thumbnail auto-generation
-
-**Skills:**
-- [ ] Video accessibility skill
-- [ ] Terminal recording skill (asciinema)
-- [ ] Video timing skill
+| | |
+|---|---|
+| **Release** | v0.30.0 (2026-11-22) |
+| **Phase** | 4, polish and advanced |
+| **Focus** | Lectures and how-to episodes as templates, 3D characters fitted from a generated model (Blender, optional), and the long-form and translation gaps contributors keep pointing at |
 
 ---
 
-## Skill Maturity Levels
+## In flight
 
-| Status | Meaning |
-|--------|---------|
-| **draft** | Just created, untested, may have errors |
-| **beta** | Functional, needs real-world validation |
-| **stable** | Battle-tested, well-documented, recommended |
-
-### Current Skill Status
-
-| Skill | Status | Notes |
-|-------|--------|-------|
-| remotion | stable | Core framework knowledge |
-| remotion-official | stable | Synced from remotion-dev/skills (weekly via GitHub Actions) |
-| elevenlabs | stable | Audio generation |
-| ffmpeg | beta | Asset conversion |
-| playwright-recording | beta | Browser demo capture |
-| frontend-design | stable | Visual design refinement |
-| qwen-edit | stable | AI image editing prompting patterns |
-| runpod | stable | Cloud GPU setup, Docker images, endpoint management |
-| modal | beta | Alternative cloud GPU provider — faster cold starts, all 6 tools deployed |
+| What | Where | State |
+|------|-------|-------|
+| Tutorials for a product: a `screen` scene kind in the `howto` template, `Stage` changes, a brand's house style | `feat/howto-screens` | Built on a sample tutorial series, with an example screen and the series' scripts brought in; waiting on review |
+| Thai explainers: a script skill and a `font` and caption language for `concept-explainer-short` | #253 | Split requested |
+| Kit design layer (fonts, layouts, motif, logo) | #188 | Parked draft |
+| Working in other coding agents | #240 | Discussion. The name stays; first step is the same brief in Claude Code and Codex, compared |
 
 ---
 
-## Review Process
+## Next up
 
-**draft → beta:**
-- Verify code examples work
-- Test core functionality
-- Document issues in `_internal/reviews/`
-- Fix critical issues
+Roughly in priority order within each group. Each item is sized to one session or one PR.
 
-**beta → stable:**
-- Use in a real project
-- Gather feedback
-- Complete documentation
-- No known critical issues
+### Video types
+
+- [ ] **Maths and concept animation with Manim (optional).** Manim Community is the open-source Python library
+  behind the chalk-and-geometry explainer look: equations that rewrite themselves, graphs that draw, shapes that
+  turn into other shapes. It needs no GPU, and an agent writes its scenes well. The plan follows Blender's: a
+  spec or a scene file in, clips out (transparent when asked), every animation landing on a narration word
+  through the same cues the charts use, a `doctor` that says what is missing (formulas need LaTeX), and nothing
+  else in the toolkit depending on it. First step is a spike: one 60 second explainer from a prompt, narrated,
+  with its clips inside a Remotion video and on the lecture board. Then decide between a template and a skill.
+  A first set of tests ran on 2026-11-23 (a narrated diagram on cue, a transparent clip in Remotion, idents from
+  an SVG with sound, a vertical code listing with a mascot, looping backgrounds, 3D geometry): what worked and what
+  bit is in `docs/manim.md`. Built from it: `tools/manim_render.py` (doctor, render), `lib/manim` and two examples.
+  Still open before a release: a real use in a video (the next sprint review), Linux and Windows installs,
+  formulas (LaTeX), a real voice in the diagram example, a clip through `BlenderClip` and on the lecture board,
+  background and 3D examples, and a skill for writing scenes.
+- [ ] **Tutorial template and batch production.** One task per video, steps called out on screen, the same intro
+  and outro, synthetic UI from the screen kits. A batch is one spec per tutorial and an upload queue that spreads
+  it over days (the YouTube quota is about 6 uploads a day). The `howto` template shipped in v0.30.0; the batch
+  and the upload queue are open.
+- [ ] **Chaptered long-form template.** 10 to 30 minute videos rendered chapter by chapter with a cache, one
+  ducked music bed, -14 LUFS, chapters and an `.srt`. Likely on concept-explainer-short's 16:9 path. #127 had the
+  right design.
+- [ ] **Translate a finished video.** Translate each scene's `.txt`, re-voice with the same clone, re-caption and
+  re-time. Synthetic UI videos can also switch the rebuilt screens to the app's own locale files, which a screen
+  recording can't do.
+- [ ] **Data segments for recurring reviews.** One JSON per metric, refreshed by a script, shown at a quarterly
+  zoom (townhalls) and a monthly one (KPI reviews). Only lines with numbers are re-voiced, and a data check fails
+  the render when a number no longer matches the narration.
+- [ ] **`DataChart` CSV loading.**
+
+### Sound
+
+- [ ] **Music that follows the picture.** Today music only matches the video's length. Cheapest first:
+  1. Snap flexible frames (act cuts, line entrances, never narration) to the chosen take's beats, within 0.3 s.
+  2. Pick the BPM so act cuts land on bar lines. Measure first how well ACE-Step keeps the BPM asked for.
+  3. Repaint a short window round each act cut so the music turns when the picture does (needs the repaint task
+     on the self-hosted endpoint first; upstream ACE-Step 1.5 has it).
+
+  Judge each by ear with `audition.py`. Pilot: a project with no voice and clear act turns.
+
+### Agents
+
+- [ ] **`video_job.py wait`:** block for a few minutes streaming stage lines, for agents with a per-call time limit.
+- [ ] **Release-notes jobs.** A `ds-release-notes` path in `video_job.py`: scenes as "screen, action, target,
+  narration" over the template's screen kits. Build it once a few hand-made release briefs show which scenes recur.
+- [ ] **Other coding agents (#240).** Run one brief through Claude Code and Codex and write down what differs.
+
+### 3D with Blender (optional)
+
+Blender stays optional: nothing else in the toolkit depends on it.
+
+- [ ] **A brief and a storyboard as tools.** A guided brief (idea, lines, tone, length, what the agent may not
+  decide) and a `storyboard` step that builds the board from `check` stills and the timeline, one row per beat.
+- [ ] **Rig:** shoulder skinning for a full reach back, arms over the head, and a full sip that stretches a
+  fitted sleeve.
+- [ ] **Product stage:** props that move, a `text` prop, a tablet and a browser window, and its own exposure range.
+- [ ] **Contact shadows on transparent clips**, rendered as a pass and laid under the clip by `BlenderClip`.
+- [ ] **Your own `.blend` as a set**, with its objects named as subjects so cameras, checks and clips work on it.
+- [ ] **A `script` hook in the spec:** a Python file run after the build and before `check`, so anything `bpy` can
+  do is repeatable and still checked.
+- [ ] **Imported rigs:** a rigged glTF or FBX whose named actions become verbs.
+- [ ] **A `blender` visual kind in `video_job.py`**, casting from a kit's `cast/`, with the ETA from `doctor`.
+- [ ] **Platform proof:** a first Windows run and a weekly CI job running `check` on the examples. (Linux on
+  Blender 4.2 passes.)
+- [ ] **More checks:** face brightness on dark skin; an idle big enough that a held pose doesn't read as a stopped
+  clip to `qc.py`; what a shot is for (low angle, a prop in view on a word) as rows `check` tests.
+- [ ] **Cloud render on Modal, spike first.** Opt in only, with an estimate and a `--max-usd` cap. Measure one
+  EEVEE frame headless on an L4 (it may lack a graphics stack) against Cycles with OptiX; no cost goes in the docs
+  until it is measured.
+- [ ] **Self-hosted image-to-3D on Modal**, so a fitted character needs no paid vendor key. Read each model's
+  licence first.
+- [ ] **First real uses:** a video timed with `cue:`, 9:16 framing of the desk, a device reveal in
+  `ds-release-notes`.
+
+Ideas from other Blender and AI projects (surveyed 2026-11-14, nothing copied): a strip of frames per acting beat
+and a bones view beside the contact sheet; studio light ratios by material and an HDRI world; dropping noisy maps
+from generated models and a weights check in the fit; library props by Poly Haven id with a credit file; shot
+templates for two people. Not yet: motion capture clips as verbs.
+
+### Parody shorts
+
+- [ ] More context sources (tickets, `git log`, postmortems, calendars, CI), noting which gave a line that landed.
+- [ ] A context pass as a step: the agent writes `bible.md`, the person strikes lines before the script.
+- [ ] Genre kits: each genre's overlay, fonts, palette and shot helpers as a folder a new project copies.
+- [ ] A photo cast kept in a kit, so the next video only re-costumes.
+- [ ] Cast members who speak their catchphrase with SoulX.
+- [ ] One layout table per shot with 16:9 and 9:16 positions side by side.
+- [ ] A public example from the invented cast (check the size budget: about 60 MB of clips).
+
+### Platform and housekeeping
+
+- [ ] **`qc.py --project` reads `howto` projects.** Today it stops at once ("no Remotion config or scenes.json
+  found"): a howto episode is `src/episode.ts` with `src/timing.json`, not a scene config. It should check that
+  every phrase in `public/audio/scenes/` (or `<id>/` in a series) has its captions and a place in `timing.json`,
+  that each scene in the episode has narration, the assets the episode names, and then run `--layout` on the
+  episode's compositions. Found on a sample tutorial series, which had only layout and render QC.
+- [ ] **`qc.py --render` reports stopped motion a region at a time.** Holds in different regions that overlap in
+  time are joined into one warning, so a slide that changes every second can read as "13.8s" of stopped motion.
+  Report each region's own longest hold, or only warn when one region holds past the limit. Found on a three
+  minute film with slides beside a talking circle.
+- [ ] **A thumbnail judged among its search neighbours.** `docs/thumbnails.md` says to look at a candidate at 320
+  pixels beside the thumbnails that rank for the search it is after; today that is done by hand. A
+  `tools/thumb_sheet.py` would take one or more candidates and a title, fetch the neighbours for a query (or
+  read a folder of them), and draw the mock search page, light and dark, with lightness contrast measured as
+  `mark_sheet.py` does for a logo. `/thumbnail` would then propose the result on the sheet, not alone.
+- [ ] **`/thumbnail` builds on a frame of the render.** The command now proposes the result as the picture; the
+  path from a chosen frame to the finished thumbnail (the phrase set over it, the real tool logo laid on from a
+  file) is still by hand. Also `youtube_stats.py --studio-export file.csv`, to read impressions and
+  click-through by traffic source from a Studio export, since the API refuses them.
+- [ ] **`release_short.py` reads reporters.** People who reported a bug or proposed an idea are not in the
+  commits; today they are added to the credits by hand. Read `Fixes #N` and `reported by @name` from commit
+  bodies and pull requests.
+- [ ] Qwen3-TTS as the default voiceover provider instead of ElevenLabs.
+- [ ] Publish destinations beyond YouTube (LinkedIn, X, an R2 CDN).
+- [ ] Multi-format output (WebM, GIF).
+- [ ] Monthly engineering-review template: in the tree, not ready to publish.
+- [ ] An end-to-end test of project resumption and filesystem reconciliation.
+- [ ] Skills for video accessibility and video timing.
+- [ ] Push the Qwen3-TTS v0.2 image to RunPod (built; waiting on a registry token).
 
 ---
 
-## Metrics
+## Shipped
 
-| Category | Count | Items |
-|----------|-------|-------|
-| Templates | 3 | sprint-review, sprint-review-v2, product-demo |
-| Brands | 2 | default, digital-samba |
-| Skills | 8 | 6 stable, 2 beta |
-| Tools | 12 | voiceover, music, sfx, redub, addmusic, dewatermark, locate_watermark, notebooklm_brand, image_edit, upscale, sadtalker, qwen3_tts |
-| Commands | 13 | setup, video, brand, template, skills, contribute, record-demo, generate-voiceover, scene-review, design, versions, redub, voice-clone |
-| Components | 11 | AnimatedBackground, SlideTransition, Label, Vignette, FilmGrain, LogoWatermark, SplitScreen, NarratorPiP, Envelope, PointingHand, MazeDecoration |
-| Transitions | 7 | glitch, rgbSplit, zoomBlur, lightLeak, clockWipe, pixelate, checkerboard |
-| Examples | 3 | hello-world, digital-samba-skill-demo, sprint-review-cho-oyu |
+Detail for each release is in [`CHANGELOG.md`](CHANGELOG.md).
+
+| Release | Date | Headline |
+|---------|------|----------|
+| v0.30.0 | 2026-11-22 | `templates/lecture` and `templates/howto`, a logo in 3D and a brand's ident, `TerminalSession`, `data_video.py`, fitted characters in close shots |
+| v0.29.x | 2026-11-14 | Fitted 3D characters that stand, walk, sit and carry a mug; kitchen and lecture hall sets; `reference_capture.py` |
+| v0.28.0 | 2026-11-12 | Blender shot specs and `BlenderClip`; `Terminal`; several narrators per brand; `publish_kit.py`; `youtube_upload.py --check` |
+| v0.27.0 | 2026-11-09 | `sfx_search.py`, `addmusic.py --duck`, SRT and VTT captions, face-tracked cut-downs, `highlights.py`, `youtube_stats.py`, `copy_lint.py`, the Pages site |
+| v0.26.0 | 2026-11-08 | `parody-short` skill, `LivingPhoto`, `ltx_extend.py`, `sync_check.py`, motion-stop QC, agent jobs with the person's own media |
+| v0.25.0 | 2026-11-05 | `video-design` with design sources, `DataChart`, `PageTurns`, narration cues, `pick_music.py`, `audition.py`, `contact_sheet.py` |
+| v0.20 to v0.24 | 2026-08 to 11 | SoulX talking heads, `qc.py`, burned captions, `cutdown.py`, `/thumbnail`, `modal_setup.py`, synthetic UI demos, clone prosody tools, agent video jobs |
+
+Phases 1 to 3 (foundation, skills and automation, open source release, templates and brands) are complete.
 
 ---
 
-## Related Files
+## Skill maturity
 
-| File | Purpose |
-|------|---------|
-| `BACKLOG.md` | Unscheduled ideas and future enhancements |
-| `CHANGELOG.md` | Historical record of changes |
-| `toolkit-registry.json` | Machine-readable inventory |
+Each skill's current status is in the registry (`skills[].status`).
+
+| Status | Meaning | To move up |
+|--------|---------|------------|
+| **draft** | Just created, untested | Verify the examples, test the core path, note issues in `reviews/`, fix the critical ones |
+| **beta** | Works, needs real-world use | Use it in a real project, gather feedback, finish the docs, no known critical issues |
+| **stable** | Proven and documented | |

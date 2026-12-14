@@ -1,18 +1,18 @@
 # Getting Started
 
-This guide will help you create your first video using the claude-code-video-toolkit.
+This guide will help you create your first video using the agent-video-toolkit.
 
 ## Prerequisites
 
 ### Minimum (renders videos immediately)
 
-- [Node.js](https://nodejs.org/) 18+ — that's it
+- [Node.js](https://nodejs.org/) 22+ (24 LTS recommended) — that's it
 
 ### Optional: AI Voiceover
 
 | Provider | Cost | Setup |
 |----------|------|-------|
-| Qwen3-TTS | Free (self-hosted) | RunPod account + `python tools/qwen3_tts.py --setup` |
+| Qwen3-TTS | Free (self-hosted) | RunPod account + `uv run tools/qwen3_tts.py --setup` |
 | ElevenLabs | Pay-per-use | API key in `.env` |
 
 ### Optional: Full Toolkit
@@ -39,15 +39,23 @@ No API keys needed. Edit `src/config/sprint-config.ts` to customize content.
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/digitalsamba/claude-code-video-toolkit.git
-   cd claude-code-video-toolkit
+   git clone https://github.com/digitalsamba/agent-video-toolkit.git
+   cd agent-video-toolkit
    ```
 
-2. **Install Python dependencies**
+2. **Install Python dependencies with [uv](https://docs.astral.sh/uv/)**
    ```bash
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   pip install -r tools/requirements.txt
+   # Install uv if you don't have it:
+   #   macOS/Linux:  curl -LsSf https://astral.sh/uv/install.sh | sh
+   #   Windows:      powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+   uv sync
+   ```
+   This creates `.venv/` and installs every locked dependency in one step — no manual
+   virtualenv or pip required. Run any Python tool through the environment with
+   `uv run tools/<tool>.py` (no activation needed). Optional extras:
+   ```bash
+   uv sync --extra whisper   # burned karaoke captions (heavy, pulls in torch)
+   uv sync --extra modal     # Modal CLI for self-hosted cloud GPU
    ```
 
 3. **Start Claude Code and run the setup wizard**
@@ -66,7 +74,7 @@ No API keys needed. Edit `src/config/sprint-config.ts` to customize content.
 If you use Codex instead of Claude Code, install the toolkit's Codex-compatible wrappers and regenerate `AGENTS.md` from `CLAUDE.md`:
 
 ```bash
-python3 scripts/migrate_to_codex.py --force
+uv run scripts/migrate_to_codex.py --force
 ```
 
 This installs toolkit skills into `~/.codex/skills` and appends or updates a generated Codex block in the repository root `AGENTS.md`.
@@ -82,15 +90,29 @@ Important:
 1. The script manages only a generated block inside the repository root `AGENTS.md`.
 2. Manual `AGENTS.md` content outside that block is preserved.
 3. The generated block is derived from `CLAUDE.md`.
-4. Re-run `python3 scripts/migrate_to_codex.py --force` after updating `CLAUDE.md`.
+4. Re-run `uv run scripts/migrate_to_codex.py --force` after updating `CLAUDE.md`.
 
 To remove the installed toolkit skills later:
 
 ```bash
-python3 scripts/migrate_to_codex.py --reset
+uv run scripts/migrate_to_codex.py --reset
 ```
 
 `--reset` removes the generated Codex block from `AGENTS.md`, but does not remove the rest of the file.
+
+## Optional: Kiro CLI Setup
+
+If you use Kiro CLI instead of Claude Code, install the toolkit's Kiro-compatible skills and command wrappers:
+
+```bash
+uv run scripts/migrate_to_kiro.py --force
+```
+
+This installs the toolkit skills and slash-command wrappers into `~/.kiro/skills` and generates `.kiro/steering/video-toolkit.md` from `CLAUDE.md`. `/video`, `/setup`, etc. then work as Kiro slash commands from any directory. See [docs/kiro.md](kiro.md) for details, and re-run with `--force` after `CLAUDE.md` changes. To remove:
+
+```bash
+uv run scripts/migrate_to_kiro.py --reset
+```
 
 ## Your First Video
 
@@ -142,7 +164,7 @@ If you prefer manual setup:
 | `/setup` | First-time setup - cloud GPU, file transfer, voice, prerequisites |
 | `/video` | Video projects - list, resume, or create new |
 | `/scene-review` | Scene-by-scene review in Remotion Studio |
-| `/design` | Focused design refinement session for a scene |
+| `/design` | Set a video's design direction (design.md) from a design source, refine a scene, or critique the render |
 | `/brand` | Brand profiles - list, edit, or create new |
 | `/template` | List available templates or create new ones |
 | `/record-demo` | Record browser interactions with Playwright |

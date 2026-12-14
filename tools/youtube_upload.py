@@ -8,28 +8,28 @@ and .env.example for the click-path. In short:
   1. Enable "YouTube Data API v3" on a Google Cloud project.
   2. Create an OAuth client ID of type "Desktop app", download client_secret_*.json.
   3. Point YOUTUBE_CLIENT_SECRETS_FILE at it (or pass --client-secrets).
-  4. Log in once (opens a browser): python3 tools/youtube_upload.py --auth
+  4. Log in once (opens a browser): uv run tools/youtube_upload.py --auth
 
 After the first login the refresh token is cached under _internal/.youtube/ and
 reused silently, so subsequent uploads need no browser.
 
 Examples:
   # One-time login (interactive, opens a browser)
-  python3 tools/youtube_upload.py --auth
+  uv run tools/youtube_upload.py --auth
 
   # Upload privately (the safe default)
-  python3 tools/youtube_upload.py --video out/video.mp4 --title "My video" \\
+  uv run tools/youtube_upload.py --video out/video.mp4 --title "My video" \\
       --description-file DESCRIPTION.md --tags "ai,agents,explainer"
 
   # Schedule a public go-live (only effective once the OAuth app is verified)
-  python3 tools/youtube_upload.py --video out/video.mp4 --title "My video" \\
+  uv run tools/youtube_upload.py --video out/video.mp4 --title "My video" \\
       --publish-at 2026-06-10T15:00:00Z --thumbnail out/thumb.png
 
   # Validate everything without uploading (also reports auth readiness)
-  python3 tools/youtube_upload.py --video out/video.mp4 --title "Test" --dry-run --json-out
+  uv run tools/youtube_upload.py --video out/video.mp4 --title "Test" --dry-run --json-out
 
   # A second channel keeps its own cached token
-  python3 tools/youtube_upload.py --auth --account work
+  uv run tools/youtube_upload.py --auth --account work
 
 # ---------------------------------------------------------------------------
 # QUOTA & VERIFICATION REALITIES (YouTube Data API v3)
@@ -62,6 +62,7 @@ import os
 import random
 import re
 import socket
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -90,12 +91,16 @@ load_dotenv()
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-# OAuth scopes. youtube.upload covers videos.insert / thumbnails.set / captions.insert.
-# The broader youtube scope is needed for playlistItems.insert; request both up front
-# so adding a video to a playlist later never forces a re-consent.
+# OAuth scopes. youtube.upload covers videos.insert and thumbnails.set; youtube covers
+# playlistItems.insert and videos.update. captions.insert accepts neither: it needs
+# youtube.force-ssl (a 403 "insufficient scopes" otherwise). Request all three up front so
+# a later step never forces a re-consent. A token from before force-ssl was added keeps
+# working for uploads; only --captions asks for a new --auth.
+CAPTION_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube",
+    CAPTION_SCOPE,
 ]
 
 VALID_PRIVACY = ("private", "unlisted", "public")
@@ -124,6 +129,8 @@ RETRIABLE_EXCEPTIONS = (
 TITLE_MAX = 100
 DESCRIPTION_MAX = 5000
 TAGS_COMBINED_MAX = 500
+DEFAULT_CATEGORY = "22"  # People & Blogs: YouTube's own default, and rarely the right one
+SHORT_MAX_SECONDS = 180  # a vertical or square upload this long or shorter becomes a Short
 
 
 class AuthError(Exception):
@@ -187,10 +194,20 @@ def get_credentials(
 
     if token_file.exists():
         try:
-            creds = Credentials.from_authorized_user_file(str(token_file), SCOPES)
+            # no scopes argument: keep what was granted, so a refresh never asks for more
+            creds = Credentials.from_authorized_user_file(str(token_file))
         except (ValueError, json.JSONDecodeError) as e:
             log(f"Cached token for '{account}' is unreadable ({e}); re-authing.", "warn")
             creds = None
+
+    # Kept on a new consent, so logging in again here never drops a scope another tool asked for
+    # (youtube_stats.py adds Analytics).
+    granted = list(getattr(creds, "scopes", None) or [])
+
+    # Logging in (--auth) with a token from before a scope was added: ask again for all of them.
+    if creds and allow_interactive and missing_scopes(creds, SCOPES):
+        log(f"Token for '{account}' lacks {', '.join(missing_scopes(creds, SCOPES))}; asking again.", "info")
+        creds = None
 
     # Valid cached token -> zero interaction.
     if creds and creds.valid:
@@ -206,7 +223,7 @@ def get_credentials(
             if not allow_interactive:
                 raise AuthError(
                     f"Refresh token for account '{account}' is invalid ({e}). "
-                    f"Re-run interactively: python3 tools/youtube_upload.py --auth --account {account}"
+                    f"Re-run interactively: uv run tools/youtube_upload.py --auth --account {account}"
                 )
             creds = None  # fall through to a fresh consent flow
 
@@ -214,7 +231,7 @@ def get_credentials(
     if not allow_interactive:
         raise AuthError(
             f"No cached credentials for account '{account}'. "
-            f"Log in once interactively: python3 tools/youtube_upload.py --auth --account {account}"
+            f"Log in once interactively: uv run tools/youtube_upload.py --auth --account {account}"
         )
 
     secrets = client_secrets or get_youtube_client_secrets_file()
@@ -224,7 +241,7 @@ def get_credentials(
             "or pass --client-secrets PATH. See docs/youtube-upload.md for the Cloud Console steps."
         )
 
-    flow = InstalledAppFlow.from_client_secrets_file(secrets, SCOPES)
+    flow = InstalledAppFlow.from_client_secrets_file(secrets, SCOPES + [g for g in granted if g not in SCOPES])
     # port=0 -> OS-assigned free localhost port (matches the "Desktop app" client's
     # http://localhost redirect). access_type=offline + prompt=consent guarantee a
     # refresh_token is issued so future runs are silent.
@@ -294,12 +311,73 @@ def build_request_body(args, description: str, tags: list[str]) -> dict:
         "license": args.license,
         "embeddable": True,
     }
+    if args.synthetic_media:
+        # YouTube's "altered or synthetic content" disclosure: required when realistic people, places or events
+        # were generated or altered (an AI-animated cast, a cloned voice saying things the person didn't)
+        status["containsSyntheticMedia"] = True
     if args.publish_at:
         # Scheduled publish REQUIRES privacyStatus == private at insert time.
         status["privacyStatus"] = "private"
         status["publishAt"] = args.publish_at
 
     return {"snippet": snippet, "status": status}
+
+
+# ---------------------------------------------------------------------------
+# Metadata notes: advice before an upload, never a refusal
+# ---------------------------------------------------------------------------
+_HASHTAG = re.compile(r"(?<!\S)#\w+")
+_LINK = re.compile(r"https?://\S+")
+
+
+def probe_shape(video: Optional[str]) -> Optional[dict]:
+    """Width, height and seconds of the file from ffprobe, or None when it can't be read."""
+    if not video:
+        return None
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height:format=duration", "-of", "json", str(video)],
+            capture_output=True, text=True, timeout=30, check=True).stdout
+        data = json.loads(out)
+        stream = data["streams"][0]
+        return {"width": int(stream["width"]), "height": int(stream["height"]),
+                "seconds": float(data["format"]["duration"])}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
+        return None
+
+
+def is_short(shape: Optional[dict]) -> bool:
+    return bool(shape) and shape["height"] >= shape["width"] and shape["seconds"] <= SHORT_MAX_SECONDS
+
+
+def metadata_notes(title: str, description: str, tags: list[str], category: Optional[str],
+                   shape: Optional[dict] = None) -> list[str]:
+    """What a viewer or YouTube would miss in this title, description, tags and category.
+
+    Each note is one thing to consider before the upload; none of them stops it. They cover what
+    can be read from the request alone: whether the video will find its audience is in the stats.
+    """
+    notes: list[str] = []
+    if not _HASHTAG.search(description):
+        notes.append("The description has no hashtags. YouTube shows the first three above the title and "
+                     "links each to its topic page: end the description with two or three, such as #remotion.")
+    if not _LINK.search(description):
+        notes.append("The description has no link. If the video should send people somewhere (a repository, "
+                     "a site, the full video), put the link in the first lines.")
+    lowered = title.lower()
+    if tags and not any(t.lower() in lowered for t in tags):
+        notes.append("None of the tags appears in the title. The title counts for more than the tags in "
+                     "search: name the subject in it, in the words people would type.")
+    if category is None:
+        notes.append(f"No --category given, so this uploads as {DEFAULT_CATEGORY} (People & Blogs). Pick the "
+                     "one that fits: 28 Science & Tech, 27 Education, 24 Entertainment, 26 Howto & Style.")
+    if is_short(shape):
+        notes.append(f"This is {shape['width']}x{shape['height']} and {shape['seconds']:.0f} s, so YouTube "
+                     "makes it a Short. If it is a cut of a longer video, set that video as its related video "
+                     "afterwards, by hand: Studio, Content, Shorts, the video's Details, Related video. The "
+                     "API can't set it, and the field needs the channel's advanced features switched on.")
+    return notes
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +432,79 @@ def classify_http_error(e: "HttpError") -> tuple[str, Optional[str]]:
     return "http", reason
 
 
+ANALYTICS_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly"
+APIS = {"data": "youtube.googleapis.com", "analytics": "youtubeanalytics.googleapis.com"}
+
+
+def cloud_project_number(client_secrets: Optional[str]) -> Optional[str]:
+    """The Cloud project number, from the OAuth client ID ('495036436430-abc.apps...' -> '495036436430')."""
+    from config import get_youtube_client_secrets_file
+    path = client_secrets or get_youtube_client_secrets_file()
+    try:
+        data = json.loads(Path(path).read_text())
+        cid = (data.get("installed") or data.get("web") or {}).get("client_id", "")
+    except (OSError, ValueError, TypeError):
+        return None
+    head = cid.split("-", 1)[0]
+    return head if head.isdigit() else None
+
+
+def enable_url(api: str, project: Optional[str]) -> str:
+    """The Cloud Console page that switches `api` on (the same link Google puts in an accessNotConfigured error)."""
+    url = f"https://console.developers.google.com/apis/api/{APIS[api]}/overview"
+    return f"{url}?project={project}" if project else url
+
+
+def check_setup(account: str, client_secrets: Optional[str]) -> dict:
+    """Read-only: is the login there, which channel is it, which scopes does it have, and are the Data and
+    Analytics APIs switched on? Costs about 1 quota unit (channels.list); nothing is written."""
+    project = cloud_project_number(client_secrets)
+    out: dict = {"account": account, "cloudProject": project, "ok": False, "fixes": []}
+    try:
+        creds = get_credentials(account, client_secrets, allow_interactive=False)
+    except AuthError as e:
+        out["auth"] = str(e)
+        out["fixes"].append(f"log in: uv run --extra youtube tools/youtube_upload.py --auth --account {account}")
+        return out
+    granted = list(getattr(creds, "scopes", None) or [])
+    out["scopes"] = granted
+    out["missingScopes"] = missing_scopes(creds, SCOPES)
+    if out["missingScopes"]:
+        out["fixes"].append(f"log in again for {', '.join(s.rsplit('/', 1)[-1] for s in out['missingScopes'])}: "
+                            f"uv run --extra youtube tools/youtube_upload.py --auth --account {account}")
+
+    try:
+        items = build_service(creds).channels().list(part="snippet", mine=True).execute().get("items", [])
+        out["dataApi"] = "on"
+        out["channel"] = ({"id": items[0]["id"], "title": items[0]["snippet"]["title"]} if items else None)
+        if not items:
+            out["fixes"].append("this Google account has no YouTube channel: create one, or log in with the right one")
+    except HttpError as e:
+        etype, reason = classify_http_error(e)
+        out["dataApi"] = "off" if etype == "config" else f"error: {reason or getattr(e.resp, 'status', '')}"
+        if etype == "config":
+            out["fixes"].append(f"switch on the YouTube Data API v3: {enable_url('data', project)}")
+
+    if ANALYTICS_SCOPE in granted:
+        try:
+            import datetime as dt
+            day = dt.date.today()
+            build("youtubeAnalytics", "v2", credentials=creds, cache_discovery=False).reports().query(
+                ids="channel==MINE", startDate=str(day - dt.timedelta(days=7)), endDate=str(day), metrics="views",
+            ).execute()
+            out["analyticsApi"] = "on"
+        except HttpError as e:
+            etype, reason = classify_http_error(e)
+            out["analyticsApi"] = "off" if etype == "config" else f"error: {reason or getattr(e.resp, 'status', '')}"
+            if etype == "config":
+                out["fixes"].append(f"switch on the YouTube Analytics API: {enable_url('analytics', project)}")
+    else:
+        out["analyticsApi"] = "no scope"   # optional: only youtube_stats.py needs it
+
+    out["ok"] = out["dataApi"] == "on" and not out["missingScopes"] and bool(out.get("channel"))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Upload
 # ---------------------------------------------------------------------------
@@ -400,6 +551,76 @@ def resumable_upload(request) -> dict:
     return response
 
 
+def locked_private(args, status: dict) -> Optional[str]:
+    """A warning when YouTube kept a video private that was meant to go public, else None.
+
+    A scheduled upload is private until its publishAt by design, so for one the lock shows as YouTube dropping
+    the publishAt, not as privacy=private."""
+    lock = ("likely the unaudited-project lock. For your own channel this usually doesn't apply; "
+            "otherwise lift it via the YouTube API compliance audit.")
+    if args.publish_at:
+        if status.get("privacyStatus") == "private" and not status.get("publishAt"):
+            return f"YouTube dropped the scheduled publish time, so the video stays private: {lock}"
+        return None
+    if args.privacy == "public" and status.get("privacyStatus") == "private":
+        return f"YouTube returned privacy=private for a public upload: {lock}"
+    return None
+
+
+def set_synthetic_media(youtube, video_id: str, status: dict) -> bool:
+    """Set the "altered or synthetic content" disclosure after upload. videos.update replaces the whole status
+    part, so the fields the insert set are sent back with it."""
+    keep = {k: status[k] for k in ("privacyStatus", "publishAt", "license", "embeddable", "publicStatsViewable",
+                                   "selfDeclaredMadeForKids") if k in status}
+    try:
+        r = youtube.videos().update(part="status", body={"id": video_id, "status": {
+            **keep, "containsSyntheticMedia": True}}).execute()
+        ok = bool(r.get("status", {}).get("containsSyntheticMedia"))
+        log("AI-generated content disclosure set" if ok else "AI disclosure not confirmed: set it in YouTube Studio",
+            "success" if ok else "warn")
+        return ok
+    except Exception as e:  # non-fatal: the video is up
+        log(f"AI disclosure not set ({e}); set it in YouTube Studio (Details > Altered content)", "warn")
+        return False
+
+
+KEEP_STATUS = ("license", "embeddable", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
+
+
+def scheduled_status(current: dict, publish_at: str) -> dict:
+    """The status part that schedules an uploaded video. videos.update replaces the whole part, so every field the
+    video has is sent back (a left-out `embeddable` or `publicStatsViewable` turns false, a left-out
+    `containsSyntheticMedia` drops the AI disclosure), privacy stays private and `publishAt` is the new time."""
+    if current.get("privacyStatus") != "private":
+        raise ValueError(f"the video is {current.get('privacyStatus')}; only a private video can be scheduled")
+    keep = {k: current[k] for k in KEEP_STATUS if k in current}
+    return {**keep, "privacyStatus": "private", "publishAt": publish_at}
+
+
+def schedule_existing(youtube, video_id: str, publish_at: str) -> Optional[dict]:
+    """--video-id with --publish-at: read the video's status, then set its publish time keeping the rest. Returns
+    the status YouTube sent back (read the update's own response: a videos.list straight after can still show
+    the old one), or None."""
+    try:
+        items = youtube.videos().list(part="status", id=video_id).execute().get("items", [])
+        if not items:
+            log(f"No video {video_id} on this account's channel", "error")
+            return None
+        body = {"id": video_id, "status": scheduled_status(items[0]["status"], publish_at)}
+        got = youtube.videos().update(part="status", body=body).execute().get("status", {})
+    except ValueError as e:
+        log(f"Not scheduled: {e}", "error")
+        return None
+    except HttpError as e:
+        log(f"Not scheduled ({e})", "error")
+        return None
+    if got.get("publishAt"):
+        log(f"Scheduled: private until {got['publishAt']}, then public", "success")
+    else:
+        log("YouTube returned no publish time: check the video in Studio", "warn")
+    return got
+
+
 def set_thumbnail(youtube, video_id: str, thumb_path: str) -> bool:
     """Attach a custom thumbnail. Non-fatal: returns True/False, never raises out."""
     try:
@@ -415,6 +636,16 @@ def set_thumbnail(youtube, video_id: str, thumb_path: str) -> bool:
             "warn",
         )
         return False
+
+
+def missing_scopes(creds, needed: list[str]) -> list[str]:
+    """Scopes in `needed` that the cached token was not granted."""
+    have = set(getattr(creds, "scopes", None) or [])
+    return [s for s in needed if s not in have]
+
+
+def needed_scopes(args) -> list[str]:
+    return [CAPTION_SCOPE] if args.captions else []
 
 
 def add_caption(youtube, video_id: str, caption_path: str, language: str) -> bool:
@@ -486,6 +717,20 @@ def parse_publish_at(value: str) -> str:
 def validate_args(args) -> Optional[str]:
     """Return an error string if invalid, else None. Mutates args.publish_at to the
     normalized form. Runs before any network call so we never burn quota on bad input."""
+    if args.video_id:
+        if args.video:
+            return "--video-id works on an uploaded video; leave out --video."
+        if not (args.thumbnail or args.captions or args.playlist or args.publish_at):
+            return "--video-id needs something to add: --captions, --thumbnail, --playlist or --publish-at."
+        if args.publish_at:
+            try:
+                args.publish_at = parse_publish_at(args.publish_at)
+            except ValueError:
+                return f"--publish-at is not a valid ISO8601 timestamp: {args.publish_at}"
+        for label, p in (("--thumbnail", args.thumbnail), ("--captions", args.captions)):
+            if p and not Path(p).exists():
+                return f"{label} file not found: {p}"
+        return None
     if not args.video:
         return "Missing --video (the file to upload)."
     vpath = Path(args.video)
@@ -508,6 +753,26 @@ def validate_args(args) -> Optional[str]:
     return None
 
 
+def add_extras_to_existing(youtube, args):
+    """--video-id: thumbnail, captions, playlist and a publish time for a video already on YouTube. Exits."""
+    vid = args.video_id
+    status = schedule_existing(youtube, vid, args.publish_at) if args.publish_at else None
+    thumbnail_set = set_thumbnail(youtube, vid, args.thumbnail) if args.thumbnail else False
+    captions_added = add_caption(youtube, vid, args.captions, args.captions_language) if args.captions else False
+    playlist_added = add_to_playlist(youtube, vid, args.playlist) if args.playlist else False
+    ok = all(done for asked, done in ((args.thumbnail, thumbnail_set), (args.captions, captions_added),
+                                      (args.playlist, playlist_added),
+                                      (args.publish_at, bool(status and status.get("publishAt")))) if asked)
+    if args.json_out:
+        emit_json({
+            "success": ok, "videoId": vid, "url": f"https://www.youtube.com/watch?v={vid}",
+            "account": args.account, "thumbnailSet": thumbnail_set, "captionsAdded": captions_added,
+            "playlistId": args.playlist if playlist_added else None, "uploadStatus": "existing",
+            **({"privacyStatus": status.get("privacyStatus"), "publishAt": status.get("publishAt")} if status else {}),
+        })
+    sys.exit(0 if ok else 1)
+
+
 def emit_json(payload: dict):
     print(json.dumps(payload))
 
@@ -525,6 +790,7 @@ Examples:
   %(prog)s --video out/v.mp4 --title "T" --tags "a,b"     # upload private (default)
   %(prog)s --video out/v.mp4 --title "T" --publish-at 2026-06-10T15:00:00Z --thumbnail t.png
   %(prog)s --video out/v.mp4 --title "T" --dry-run --json-out   # validate, no upload
+  %(prog)s --video-id ID --publish-at 2026-06-10T15:00:00Z       # schedule a private video already up
 
 Headless servers: run --auth once on a machine with a browser, then copy the cached
 token (default _internal/.youtube/token_<account>.json) to the server.
@@ -545,8 +811,9 @@ Note: until your OAuth app is Google-verified, uploads are force-locked to priva
 
     parser.add_argument("--tags", help="Comma-separated tags (combined <= 500 chars)")
     parser.add_argument(
-        "--category", default="22",
-        help='Numeric category ID as a string (default "22" = People & Blogs; "28" = Science & Tech)',
+        "--category",
+        help='Numeric category ID as a string ("28" = Science & Tech, "27" = Education, "24" = Entertainment; '
+             'left out, it is "22" = People & Blogs, with a note)',
     )
     parser.add_argument(
         "--privacy", choices=VALID_PRIVACY, default="private",
@@ -560,7 +827,16 @@ Note: until your OAuth app is Google-verified, uploads are force-locked to priva
     parser.add_argument("--captions", help="Path to a caption file (.srt/.vtt)")
     parser.add_argument("--captions-language", default="en", help="Caption language code (default: en)")
     parser.add_argument("--playlist", help="Playlist ID to add the video to")
+    parser.add_argument("--video-id", help="Add --captions, --thumbnail, --playlist or --publish-at to an already "
+                        "uploaded video instead of uploading one (--publish-at schedules a private video, keeping "
+                        "every other status field)")
     parser.add_argument("--made-for-kids", action="store_true", help="Set selfDeclaredMadeForKids")
+    parser.add_argument("--synthetic-media", action="store_true",
+                        help="Disclose realistic AI-generated or altered content (status.containsSyntheticMedia): "
+                             "an animated AI cast, generated people, a cloned voice")
+    parser.add_argument("--allow-copy", action="store_true",
+                        help="Upload even if the title, description or tags fail tools/copy_lint.py "
+                             "(dashes, stock AI or marketing phrases)")
     parser.add_argument("--default-language", help="snippet.defaultLanguage code, e.g. en")
     parser.add_argument(
         "--license", choices=("youtube", "creativeCommon"), default="youtube",
@@ -570,6 +846,9 @@ Note: until your OAuth app is Google-verified, uploads are force-locked to priva
     parser.add_argument("--account", default="default", help="Channel/account name to namespace the cached token")
     parser.add_argument("--client-secrets", help="Path to the OAuth client_secret JSON (overrides env var)")
     parser.add_argument("--auth", action="store_true", help="Interactive login only: cache a token and exit")
+    parser.add_argument("--check", action="store_true",
+                        help="Check the setup and exit: login, channel, scopes, and whether the Data and Analytics "
+                             "APIs are on (read-only, ~1 quota unit)")
     parser.add_argument(
         "--login-if-needed", action="store_true",
         help="Allow an upload run to open a browser for first-time consent (default: fail with instructions)",
@@ -599,6 +878,23 @@ def main():
             emit_json({"success": True, "account": args.account, "action": "auth"})
         sys.exit(0)
 
+    # --- Setup check ---------------------------------------------------------------
+    if args.check:
+        r = check_setup(args.account, args.client_secrets)
+        ch = r.get("channel")
+        log(f"Account '{args.account}': " + (f"channel '{ch['title']}' ({ch['id']})" if ch else
+                                            r.get("auth") or "no channel"), "success" if ch else "error")
+        if "scopes" in r:
+            log(f"Scopes: {', '.join(x.rsplit('/', 1)[-1] for x in r['scopes'])}", "info")
+            log(f"Data API: {r.get('dataApi')}; Analytics API: {r.get('analyticsApi')}", "info")
+        for fix in r["fixes"]:
+            log(f"Fix: {fix}", "warn")
+        if r["ok"]:
+            log("Ready to upload.", "success")
+        if args.json_out:
+            emit_json({"success": r["ok"], "action": "check", **r})
+        sys.exit(0 if r["ok"] else 1)
+
     # --- Validate ----------------------------------------------------------------
     err = validate_args(args)
     if err:
@@ -607,27 +903,60 @@ def main():
             emit_json({"success": False, "error": err, "errorType": "validation"})
         sys.exit(1)
 
-    description = read_description(args)
-    tags = parse_tags(args.tags)
-    body = build_request_body(args, description, tags)
+    body = None
+    notes: list[str] = []
+    if not args.video_id:  # adding to an uploaded video sends no title or description
+        description = read_description(args)
+        tags = parse_tags(args.tags)
+
+        # --- Copy lint: the title, description and tags are public ------------------
+        if not args.allow_copy:
+            from copy_lint import lint_text
+            found = [f"{where}: '{m}' is {why}" for where, text in
+                     (("title", args.title), ("description", description), ("tags", ", ".join(tags)))
+                     for m, why in lint_text(text)]
+            if found:
+                msg = "Copy lint refused the upload (fix the wording, or --allow-copy if it's meant):\n  " + \
+                      "\n  ".join(found)
+                log(msg, "error")
+                if args.json_out:
+                    emit_json({"success": False, "error": msg, "errorType": "copy", "findings": found})
+                sys.exit(1)
+        notes = metadata_notes(args.title, description, tags, args.category, probe_shape(args.video))
+        for note in notes:
+            log(f"Note: {note}", "warn")
+        if args.category is None:
+            args.category = DEFAULT_CATEGORY
+        body = build_request_body(args, description, tags)
 
     # --- Dry run -----------------------------------------------------------------
     if args.dry_run:
-        log("Dry run — request body (no upload):", "info")
-        print(json.dumps(body, indent=2), file=sys.stderr)
+        if body is not None:
+            log("Dry run — request body (no upload):", "info")
+            print(json.dumps(body, indent=2), file=sys.stderr)
+        elif args.publish_at:
+            log(f"Dry run: would schedule {args.video_id} for {args.publish_at}, private until then, keeping its "
+                "other status fields", "info")
         auth_ok = False
         auth_msg = None
+        missing = []
         try:
-            get_credentials(args.account, args.client_secrets, allow_interactive=False)
-            auth_ok = True
-            log("Auth: cached credentials ready.", "success")
+            creds = get_credentials(args.account, args.client_secrets, allow_interactive=False)
+            missing = missing_scopes(creds, needed_scopes(args))
+            if missing:
+                auth_msg = f"token lacks {', '.join(missing)} (needed for --captions); re-run --auth"
+                log(f"Auth: {auth_msg}", "warn")
+            else:
+                auth_ok = True
+                log("Auth: cached credentials ready.", "success")
         except AuthError as e:
             auth_msg = str(e)
             log(f"Auth: not ready — {e}", "warn")
         if args.json_out:
             emit_json({
-                "success": True, "dryRun": True, "authOk": auth_ok,
-                "authError": auth_msg, "requestBody": body, "account": args.account,
+                "success": True, "dryRun": True, "authOk": auth_ok, "authError": auth_msg,
+                "missingScopes": missing, "requestBody": body, "account": args.account,
+                "notes": notes, **({"videoId": args.video_id, "publishAt": args.publish_at} if args.video_id else {}),
             })
         sys.exit(0)
 
@@ -650,7 +979,20 @@ def main():
             emit_json({"success": False, "error": str(e), "errorType": "auth"})
         sys.exit(1)
 
+    missing = missing_scopes(creds, needed_scopes(args))
+    if missing:
+        msg = (f"The cached token for '{args.account}' can't add captions (it lacks {', '.join(missing)}). "
+               f"Log in again once, then re-run: uv run --extra youtube tools/youtube_upload.py --auth "
+               f"--account {args.account}")
+        log(msg, "error")
+        if args.json_out:
+            emit_json({"success": False, "error": msg, "errorType": "auth", "missingScopes": missing})
+        sys.exit(1)
+
     youtube = build_service(creds)
+
+    if args.video_id:
+        add_extras_to_existing(youtube, args)
 
     # --- Upload ------------------------------------------------------------------
     media = MediaFileUpload(args.video, chunksize=args.chunk_size * 1024 * 1024, resumable=True)
@@ -689,16 +1031,17 @@ def main():
     actual_privacy = response.get("status", {}).get("privacyStatus", "unknown")
     url = f"https://www.youtube.com/watch?v={video_id}"
     log(f"Uploaded: {url}  (privacy: {actual_privacy})", "success")
-    if args.privacy != "private" or args.publish_at:
-        if actual_privacy == "private" and (args.publish_at or args.privacy == "public"):
-            log(
-                "YouTube returned privacy=private despite the request — likely the "
-                "unaudited-project lock. For your own channel this usually doesn't apply; "
-                "otherwise lift it via the YouTube API compliance audit.",
-                "warn",
-            )
+    lock_warning = locked_private(args, response.get("status", {}))
+    if lock_warning:
+        log(lock_warning, "warn")
+    elif args.publish_at:
+        log(f"Scheduled: private until {args.publish_at}, then public.", "info")
 
     # --- Post-upload extras (each non-fatal) -------------------------------------
+    synthetic = bool(response.get("status", {}).get("containsSyntheticMedia"))
+    if args.synthetic_media and not synthetic:
+        # videos.insert didn't keep the disclosure on the first uploads (2026-11-08); videos.update does
+        synthetic = set_synthetic_media(youtube, video_id, response.get("status", {}))
     thumbnail_set = set_thumbnail(youtube, video_id, args.thumbnail) if args.thumbnail else False
     captions_added = (
         add_caption(youtube, video_id, args.captions, args.captions_language) if args.captions else False
@@ -716,9 +1059,11 @@ def main():
             "publishAt": args.publish_at,
             "account": args.account,
             "thumbnailSet": thumbnail_set,
+            "syntheticMedia": synthetic,
             "captionsAdded": captions_added,
             "playlistId": args.playlist,
             "uploadStatus": "uploaded",
+            "notes": notes,
         })
 
     sys.exit(0)

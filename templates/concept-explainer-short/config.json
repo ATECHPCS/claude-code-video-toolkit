@@ -15,7 +15,8 @@
     "maxWords": 3,
     "maxChars": 22,
     "fill": "#FFFFFF",
-    "whisperModel": "base"
+    "whisperModel": "auto",
+    "language": "en"
   },
   "timing": {
     "startPad": 0.3,
@@ -30,7 +31,8 @@
     "refAudio": "",
     "refText": "",
     "speaker": "Ryan",
-    "tone": ""
+    "tone": "",
+    "brand": ""
   },
   "music": {
     "file": "audio/music.mp3",

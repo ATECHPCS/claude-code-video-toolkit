@@ -1,5 +1,5 @@
 ---
-description: Share improvements - issues, PRs, skills, templates
+description: Share improvements - issues, PRs, skills, templates, and videos you made
 ---
 
 # Contribute
@@ -18,6 +18,7 @@ How would you like to contribute?
   3. **Share a new skill** - Package domain knowledge you've developed
   4. **Share a template** - Generalize a project into a reusable template
   5. **Share an example project** - Showcase a real project (configs + scripts, no large media)
+  6. **Share a video you made** - Post it in Show and tell (a link and how you made it, no project files)
 
 Which would you like to do?
 ```
@@ -42,7 +43,7 @@ Then generate issue with `gh issue create`:
 
 ```bash
 gh issue create \
-  --repo digitalsamba/claude-code-video-toolkit \
+  --repo digitalsamba/agent-video-toolkit \
   --title "Bug: description" \
   --body "## Description
 
@@ -176,6 +177,34 @@ Same as Option 2, but focused on `.claude/skills/{name}/`
 
 ## Option 4: Share a Template
 
+### Step 0: Is it actually a template? (ask this first)
+
+Most "new template" ideas are really a **brand profile**. Ask before anything
+else, and take the answer seriously — this is the single most common wrong turn
+in this command:
+
+```
+What makes your video different from the closest existing template?
+
+  a. Colors, fonts, logo, narrator voice
+  b. Scene pacing / timing values
+  c. Different scenes, different structure, different composition code
+
+If (a) or (b) only -> you want a BRAND PROFILE, not a template.
+```
+
+**If (a) or (b):** stop here and run `/brand` instead. Templates read their
+palette, fonts and voice from a brand (`voice.brand` in `config.json` points at
+`brands/<name>/voice.json`), and timing values like `lead`/`tail`/`xfade` live
+in your project's own `config.json`. Copying a template to change those produces
+a near-identical fork that stops inheriting fixes to the original — worse for
+you than for the toolkit.
+
+A brand profile does not need to be committed to this repo to work. Keep it
+local unless it is genuinely useful to other people.
+
+**Only continue below if (c)** — the composition code itself differs.
+
 ### Step 1: Identify Template
 
 ```
@@ -203,6 +232,17 @@ To turn a project into a shareable template:
    cd templates/my-template
    npm install
    npm run studio
+
+4. Check it is not a near-duplicate — diff every file against the
+   template you started from:
+
+   for f in <new-template>/*; do
+     diff -q "<base-template>/$(basename "$f")" "$f" 2>/dev/null
+   done
+
+   Identical composition code (build.py, gen_captions.py, src/) means this
+   should be a brand profile plus project config, not a template. Go back
+   to Step 0.
 
 Ready to proceed?
 ```
@@ -334,12 +374,12 @@ Use `/record-demo` command or Playwright scripts
 
 ### Voiceover
 ```bash
-python tools/voiceover.py --script VOICEOVER-SCRIPT.md --output public/audio/voiceover.mp3
+uv run tools/voiceover.py --script VOICEOVER-SCRIPT.md --output public/audio/voiceover.mp3
 ```
 
 ### Background music
 ```bash
-python tools/music.py --prompt "subtle tech ambient" --duration 180 --output public/audio/background-music.mp3
+uv run tools/music.py --prompt "subtle tech ambient" --duration 180 --output public/audio/background-music.mp3
 ```
 ```
 
@@ -431,6 +471,62 @@ Large media files are gitignored. Users create their own using:
 
 ---
 
+## Option 6: Share a Video You Made
+
+For "look what I made". It posts in the repo's [Show and tell](https://github.com/digitalsamba/agent-video-toolkit/discussions/categories/show-and-tell) Discussions category: a link and a few lines on how it was made. No project files leave the machine, and nothing is posted until the user has read the draft and said yes.
+
+### Step 1: Find the video and a link to it
+
+Pick the project (`projects/*/project.json`), or ask for a video if it was made outside one. The post needs a link anyone can open:
+
+- `project.json` `publish.url` if `/publish` uploaded it to YouTube. If `publish.privacyStatus` is `private`, nobody else can open it: ask them to make it unlisted or public in YouTube Studio first, or to use another link
+- otherwise ask for a link (YouTube, Vimeo, their own site)
+- or they can drag the MP4 into the post on GitHub after it is created; leave a line saying where it goes
+
+Never upload the video anywhere yourself.
+
+### Step 2: Gather how it was made (read only)
+
+- **From `project.json`:** `title` (or `publish.title`), `template`, `formats`, the `sessions[]` summaries and `render` paths. Not every template writes all of these; without `render`, look for the newest MP4 in the project's `out/`.
+- **Length:** `ffprobe -v error -show_entries format=duration -of csv=p=0 <render>`
+- **Tools used and cost:** the lines of `logs/media-spend.log` (JSON lines: `tool`, `cost_usd`, `args`, `job_id`) whose `args` mention the project's folder or whose `job_id` is the project's job. Sum `cost_usd` and list the tools. If nothing matches, leave the cost out rather than guess.
+- **What fought them:** the sessions in `project.json` often say (a retake, a QC warning, a fix). Ask the user too: "Anything that broke, was slow or took a few tries?" This is the part the toolkit learns most from.
+
+### Step 3: Draft the post
+
+```markdown
+**[<Title>](<link>)**, <length>. <One or two lines: what it is and who it's for.>
+
+- How: <template, skills and tools>
+- Cost: $<sum> in generation
+- What fought me: <what broke or took a few tries>
+```
+
+Title it with the video's name. Keep out anything the user hasn't chosen to make public: client or company names, people's names, file paths, API keys, voice reference clips. If the video is for a client, ask what they're happy to say.
+
+Write it to `.show-and-tell.md` at the toolkit root and lint it before showing it:
+
+```bash
+uv run tools/copy_lint.py .show-and-tell.md --text "<post title>"
+```
+
+Show the draft and ask: post it as is, edit it, or cancel.
+
+### Step 4: Post it (only after a yes)
+
+```bash
+REPO_ID=$(gh api graphql -f query='{repository(owner:"digitalsamba",name:"agent-video-toolkit"){id}}' --jq .data.repository.id)
+CAT_ID=$(gh api graphql -f query='{repository(owner:"digitalsamba",name:"agent-video-toolkit"){discussionCategories(first:20){nodes{id name}}}}' \
+  --jq '.data.repository.discussionCategories.nodes[] | select(.name=="Show and tell") | .id')
+gh api graphql -F repositoryId="$REPO_ID" -F categoryId="$CAT_ID" -f title="<post title>" -F body=@.show-and-tell.md \
+  -f query='mutation($repositoryId:ID!,$categoryId:ID!,$title:String!,$body:String!){createDiscussion(input:{repositoryId:$repositoryId,categoryId:$categoryId,title:$title,body:$body}){discussion{url}}}' \
+  --jq .data.createDiscussion.discussion.url
+```
+
+Report the URL, delete `.show-and-tell.md`, and record it in `project.json` as `publish.showAndTell`. Without `gh` (or not logged in), give them the draft to paste at `https://github.com/digitalsamba/agent-video-toolkit/discussions/new?category=show-and-tell`.
+
+---
+
 ## Safety Checks
 
 Before any contribution, verify:
@@ -457,5 +553,5 @@ This command evolves through use. If something's awkward or missing:
 3. Share upstream → `gh pr create`
 
 **Remote contributions:**
-- Issues: `github.com/digitalsamba/claude-code-video-toolkit/issues`
+- Issues: `github.com/digitalsamba/agent-video-toolkit/issues`
 - PRs welcome for contribution workflow improvements

@@ -24,7 +24,8 @@ image = (
     .pip_install(
         "torch==2.4.0",
         "torchaudio==2.4.0",
-        "qwen-tts",
+        # Pinned for reproducible rebuilds (latest on PyPI; it pins transformers/accelerate)
+        "qwen-tts==0.1.1",
         "soundfile",
         "boto3",
         "requests",
@@ -109,7 +110,7 @@ class Qwen3TTS:
             print("VoiceDesign model loaded")
         return self._voice_design_model
 
-    @modal.fastapi_endpoint(method="POST")
+    @modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
     def generate(self, request: dict) -> dict:
         """Web endpoint — accepts same payload format as RunPod handler.
 

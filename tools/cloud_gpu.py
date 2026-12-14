@@ -18,6 +18,8 @@ import time
 from contextlib import contextmanager
 
 import requests
+
+from media_spend import record_spend
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -45,6 +47,7 @@ _MODAL_ENV_VARS = {
     "music_gen": "MODAL_MUSIC_GEN_ENDPOINT_URL",
     "dewatermark": "MODAL_DEWATERMARK_ENDPOINT_URL",
     "ltx2": "MODAL_LTX2_ENDPOINT_URL",
+    "soulx": "MODAL_SOULX_ENDPOINT_URL",
 }
 
 
@@ -81,7 +84,7 @@ class ProgressReporter:
 
     Both modes emit the same events at the same moments. The heartbeat()
     context manager emits periodic liveness signals during blocking calls
-    (acemusic, Modal) so consumers know the process isn't stuck.
+    (Modal) so consumers know the process isn't stuck.
     """
 
     def __init__(self, mode: str = "human", heartbeat_interval: int = 15):
@@ -123,7 +126,7 @@ class ProgressReporter:
                   msg_template: str = "Waiting for response... ({elapsed:.0f}s)"):
         """Context manager that emits periodic liveness events.
 
-        Use around blocking synchronous calls (acemusic, Modal) so bots
+        Use around blocking synchronous calls (Modal) so bots
         know the process is alive. In human mode, prints elapsed time
         updates. In JSON mode, emits structured heartbeat events.
         """
@@ -158,15 +161,17 @@ class ProgressReporter:
 # Cost estimation
 # ---------------------------------------------------------------------------
 
-# GPU hourly rates (approximate, as of March 2026)
+# GPU hourly rates (approximate). Modal: modal.com/pricing, checked 2026-10-02.
+# RunPod: as of March 2026, not re-checked since.
 _GPU_HOURLY_RATES = {
     "modal": {
         "A10G": 1.10,
-        "A100": 3.73,      # 40GB
-        "A100-80GB": 4.68,
+        "L40S": 1.95,
+        "A100": 2.10,      # 40GB
+        "A100-80GB": 2.50,
         "T4": 0.59,
         "L4": 0.80,
-        "H100": 8.10,
+        "H100": 3.95,
     },
     "runpod": {
         "ADA_24": 0.44,    # RTX 4090
@@ -183,10 +188,11 @@ _TOOL_GPU = {
         "flux2": "A10G",
         "upscale": "A10G",
         "sadtalker": "A10G",
-        "image_edit": "A10G",
+        "image_edit": "A100-80GB",
         "music_gen": "A10G",
         "dewatermark": "A10G",
         "ltx2": "A100-80GB",
+        "soulx": "A10G",
     },
     "runpod": {
         "qwen3_tts": "ADA_24",
@@ -200,12 +206,23 @@ _TOOL_GPU = {
 }
 
 
-def _estimate_cost(provider: str, tool_name: str, elapsed_seconds: float) -> float | None:
+# Deploy-time model switches that also move the app to another GPU, keyed by
+# the "model" the endpoint reports.
+_MODEL_GPU = {
+    "modal": {
+        "black-forest-labs/FLUX.2-klein-9B": "L40S",  # FLUX2_MODEL=klein-9b
+    },
+}
+
+
+def _estimate_cost(provider: str, tool_name: str, elapsed_seconds: float,
+                   model: str | None = None) -> float | None:
     """Estimate cost for a job based on GPU time.
 
     Returns estimated USD cost, or None if pricing data unavailable.
     """
-    gpu = _TOOL_GPU.get(provider, {}).get(tool_name)
+    gpu = (_MODEL_GPU.get(provider, {}).get(model)
+           or _TOOL_GPU.get(provider, {}).get(tool_name))
     rate = _GPU_HOURLY_RATES.get(provider, {}).get(gpu)
     if rate is None:
         return None
@@ -229,8 +246,8 @@ def get_provider_config(provider: str, tool_name: str) -> dict:
         env_var = _MODAL_ENV_VARS.get(tool_name)
         return {
             "endpoint_url": os.getenv(env_var) if env_var else None,
-            "token_id": os.getenv("MODAL_TOKEN_ID"),
-            "token_secret": os.getenv("MODAL_TOKEN_SECRET"),
+            "token_id": os.getenv(MODAL_PROXY_ID_VAR),
+            "token_secret": os.getenv(MODAL_PROXY_SECRET_VAR),
         }
     else:
         raise ValueError(f"Unknown provider: {provider}. Use 'runpod' or 'modal'.")
@@ -300,10 +317,11 @@ def call_cloud_endpoint(
     else:
         raise ValueError(f"Unknown provider: {provider}")
 
-    # Print cost estimate
-    if progress and elapsed > 0 and not result.get("error"):
-        cost = _estimate_cost(provider, tool_name, elapsed)
-        if cost is not None:
+    if elapsed > 0 and not result.get("error"):
+        cost = _estimate_cost(provider, tool_name, elapsed, result.get("model"))
+        record_spend(f"{tool_name}.py", provider, "request_seconds", round(elapsed, 3),
+                     cost_usd=cost, elapsed_s=round(elapsed, 3), model=result.get("model"))
+        if progress and cost is not None:
             progress.event("cost", f"Est. cost: ${cost:.4f} ({elapsed:.0f}s on {provider})",
                            level="dim")
 
@@ -457,6 +475,42 @@ def _cancel_runpod_job(endpoint_id: str, api_key: str, job_id: str):
 # Modal implementation
 # ---------------------------------------------------------------------------
 
+# A container that crashes on startup is restarted by Modal while the web
+# request just waits, so from here it looks the same as a slow cold start
+# (#94, #95). The real error is only in the app's logs.
+_MODAL_LOGS_HINT = (
+    " If this keeps happening, the container may be crashing on startup: check"
+    " `uv run modal app logs <app>` (`uv run modal app list` shows the names)."
+)
+
+
+# The toolkit's Modal endpoints are deployed with requires_proxy_auth=True, so a call
+# without a proxy token gets a 401 from Modal before any container starts. A proxy
+# token is not the account token `modal setup` saves: it only opens web endpoints.
+MODAL_PROXY_ID_VAR = "MODAL_PROXY_TOKEN_ID"
+MODAL_PROXY_SECRET_VAR = "MODAL_PROXY_TOKEN_SECRET"
+MODAL_PROXY_TOKENS_URL = "https://modal.com/settings/proxy-auth-tokens"
+
+
+def modal_auth_headers(token_id: str | None, token_secret: str | None) -> dict:
+    """The headers Modal's proxy checks. Empty unless both halves of the token are set."""
+    if token_id and token_secret:
+        return {"Modal-Key": token_id, "Modal-Secret": token_secret}
+    return {}
+
+
+def modal_auth_help(have_token: bool) -> str:
+    """What to do about a 401 from a Modal endpoint."""
+    if have_token:
+        return (f"Modal refused the proxy token in {MODAL_PROXY_ID_VAR} and "
+                f"{MODAL_PROXY_SECRET_VAR}. Check both against {MODAL_PROXY_TOKENS_URL} "
+                f"(same workspace as the app, and the app's environment, usually main, "
+                f"turned on for the token).")
+    return (f"This Modal endpoint needs a proxy token. Create one at "
+            f"{MODAL_PROXY_TOKENS_URL} and add {MODAL_PROXY_ID_VAR} and "
+            f"{MODAL_PROXY_SECRET_VAR} to .env (docs/modal-setup.md).")
+
+
 def _call_modal(
     payload: dict,
     endpoint_url: str | None,
@@ -479,11 +533,7 @@ def _call_modal(
         if progress:
             progress.event(stage, msg, pct=pct, level=level)
 
-    # Modal web endpoints can be public or authenticated.
-    # If token is configured, use it; otherwise call without auth (public endpoint).
-    headers = {"Content-Type": "application/json"}
-    if token_id and token_secret:
-        headers["Authorization"] = f"Bearer {token_id}:{token_secret}"
+    headers = {"Content-Type": "application/json", **modal_auth_headers(token_id, token_secret)}
 
     # Modal expects the payload directly (not wrapped in {"input": ...}).
     # Unwrap if the caller used RunPod's format for compatibility.
@@ -518,7 +568,11 @@ def _call_modal(
 
         # Modal error responses
         error_body = response.text[:500]
-        if response.status_code == 422:
+        if response.status_code == 401:
+            message = modal_auth_help(have_token=bool(token_id and token_secret))
+            _emit("error", message, level="error")
+            return {"error": message}, elapsed
+        elif response.status_code == 422:
             _emit("error", f"Modal validation error: {error_body}", level="error")
             return {"error": f"Modal validation error: {error_body}"}, elapsed
         elif response.status_code == 408:
@@ -528,14 +582,15 @@ def _call_modal(
             _emit("error", "Modal endpoint scaling up or unavailable", level="error")
             return {"error": "Modal endpoint is scaling up or unavailable. Try again in a moment."}, elapsed
         else:
+            hint = _MODAL_LOGS_HINT if response.status_code >= 500 else ""
             _emit("error", f"Modal HTTP {response.status_code}: {error_body}",
                    level="error")
-            return {"error": f"Modal HTTP {response.status_code}: {error_body}"}, elapsed
+            return {"error": f"Modal HTTP {response.status_code}: {error_body}{hint}"}, elapsed
 
     except requests.exceptions.Timeout:
         elapsed = time.time() - start
         _emit("error", f"Modal request timed out after {elapsed:.0f}s", level="error")
-        return {"error": f"Modal request timed out after {elapsed:.0f}s"}, elapsed
+        return {"error": f"Modal request timed out after {elapsed:.0f}s.{_MODAL_LOGS_HINT}"}, elapsed
     except requests.exceptions.ConnectionError as e:
         elapsed = time.time() - start
         _emit("error", f"Modal connection failed: {e}", level="error")

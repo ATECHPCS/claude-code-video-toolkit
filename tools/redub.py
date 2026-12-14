@@ -10,28 +10,29 @@ Pipeline:
 
 Usage:
     # Basic usage - redub video with a new voice
-    python tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4
+    uv run tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4
 
     # Word-level sync (recommended for different pacing)
-    python tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4 --sync
+    uv run tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4 --sync
 
     # Save transcript for review/editing
-    python tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4 --save-transcript transcript.txt
+    uv run tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4 --save-transcript transcript.txt
 
     # Use existing transcript (skip STT step)
-    python tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --transcript edited.txt --output dubbed.mp4
+    uv run tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --transcript edited.txt --output dubbed.mp4
 
     # Keep intermediate files (extracted audio, new audio)
-    python tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4 --keep-temp
+    uv run tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4 --keep-temp
 
     # JSON output for machine parsing
-    python tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4 --json
+    uv run tools/redub.py --input video.mp4 --voice-id NEW_VOICE_ID --output dubbed.mp4 --json
 
 Sync Mode:
     The --sync flag enables word-level time remapping. This is useful when the TTS
     voice speaks at a different pace than the original. It uses:
     - ElevenLabs Scribe for word-level timestamps from original audio
     - ElevenLabs TTS with timestamps for character-level alignment
+      (Text to Dialogue with timestamps when --model eleven_v4)
     - FFmpeg filtergraph to apply variable speed per segment
 
     This ensures each word in the video aligns with its corresponding TTS audio,
@@ -48,24 +49,40 @@ import sys
 import tempfile
 from pathlib import Path
 
+from media_spend import record_scribe, record_tts
+
 from dotenv import load_dotenv
 from elevenlabs import VoiceSettings, save
 from elevenlabs.client import ElevenLabs
 
 # Add parent to path for local imports
 sys.path.insert(0, str(Path(__file__).parent))
-from config import get_elevenlabs_api_key, get_voice_id
+from config import (
+    get_elevenlabs_api_key,
+    get_sixtydb_api_key,
+    get_sixtydb_voice_id,
+    get_voice_id,
+)
+from voiceover import (
+    ELEVENLABS_STT_MODELS,
+    ELEVENLABS_TTS_MODELS,
+    generate_dialogue_audio,
+    is_dialogue_model,
+    UrlSafeHelpFormatter,
+    resolve_model_id,
+    warn_dialogue_ignored_settings,
+)
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Redub a video with a different voice using ElevenLabs",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=UrlSafeHelpFormatter,
         epilog="""
 Examples:
-  python tools/redub.py --input video.mp4 --voice-id ABC123 --output dubbed.mp4
-  python tools/redub.py --input video.mp4 --voice-id ABC123 --output dubbed.mp4 --save-transcript script.txt
-  python tools/redub.py --input video.mp4 --voice-id ABC123 --transcript edited.txt --output dubbed.mp4
+  uv run tools/redub.py --input video.mp4 --voice-id ABC123 --output dubbed.mp4
+  uv run tools/redub.py --input video.mp4 --voice-id ABC123 --output dubbed.mp4 --save-transcript script.txt
+  uv run tools/redub.py --input video.mp4 --voice-id ABC123 --transcript edited.txt --output dubbed.mp4
         """,
     )
     parser.add_argument(
@@ -86,7 +103,15 @@ Examples:
         "--voice-id",
         "-v",
         type=str,
-        help="Target ElevenLabs voice ID for the new voice",
+        help="Target voice ID for the new voice (ElevenLabs or 60db, depending on --tts-provider)",
+    )
+    parser.add_argument(
+        "--tts-provider",
+        type=str,
+        default="elevenlabs",
+        choices=["elevenlabs", "60db"],
+        help="TTS engine for the new voice (default: elevenlabs). "
+             "Transcription (STT) always uses ElevenLabs Scribe.",
     )
     parser.add_argument(
         "--transcript",
@@ -110,15 +135,23 @@ Examples:
         "-m",
         type=str,
         default="eleven_multilingual_v2",
-        choices=["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_v3"],
-        help="ElevenLabs TTS model (default: eleven_multilingual_v2). eleven_v3 is alpha.",
+        choices=ELEVENLABS_TTS_MODELS,
+        help="ElevenLabs TTS model (default: eleven_multilingual_v2). eleven_v4, released "
+             "2026-09-28 (https://elevenlabs.io/docs/changelog/2026/9/28), is the most "
+             "expressive: it runs on the Text to Dialogue API and takes stability + "
+             "similarity only, no style/speed. eleven_turbo_v2_5 is deprecated: accepted "
+             "with a warning and sent as eleven_flash_v2_5 "
+             "(https://elevenlabs.io/docs/overview/models#deprecated-models).",
     )
     parser.add_argument(
         "--stt-model",
         type=str,
-        default="scribe_v1",
-        choices=["scribe_v1", "scribe_v1_experimental"],
-        help="ElevenLabs STT model (default: scribe_v1)",
+        default="scribe_v2",
+        choices=ELEVENLABS_STT_MODELS,
+        help="ElevenLabs STT model (default: scribe_v2). scribe_v1 is deprecated, with "
+             "removal announced for 2026-07-09 (https://elevenlabs.io/docs/changelog/2026/6/8); "
+             "it still runs, with a warning. scribe_v1_experimental is accepted with a "
+             "warning and sent as scribe_v2.",
     )
     parser.add_argument(
         "--stability",
@@ -233,6 +266,7 @@ def transcribe_audio(client: ElevenLabs, audio_path: str, model_id: str, languag
                 language_code=language,
                 tag_audio_events=False,  # We just want the speech text
             )
+        record_scribe("redub.py", get_media_duration(audio_path), model_id)
 
         return {
             "text": result.text,
@@ -261,6 +295,19 @@ def generate_tts(
         print(f"Generating TTS with voice {voice_id}...", file=sys.stderr)
 
     try:
+        if is_dialogue_model(model_id):
+            warn_dialogue_ignored_settings(model_id, style, speed)
+            generate_dialogue_audio(
+                client,
+                text,
+                voice_id,
+                output_path,
+                model=model_id,
+                stability=stability,
+                similarity=similarity,
+            )
+            return True
+
         audio = client.text_to_speech.convert(
             text=text,
             voice_id=voice_id,
@@ -274,10 +321,45 @@ def generate_tts(
         )
 
         save(audio, output_path)
+        record_tts("redub.py", len(text), model_id)
         return True
     except Exception as e:
         print(f"TTS error: {e}", file=sys.stderr)
         return False
+
+
+def generate_tts_60db(
+    text: str,
+    voice_id: str,
+    output_path: str,
+    api_key: str,
+    stability: float,
+    similarity: float,
+    speed: float,
+    verbose: bool = True,
+) -> bool:
+    """Generate TTS audio using 60db (settings on the unified 0-1 scale)."""
+    if verbose:
+        print(f"Generating TTS with 60db voice {voice_id}...", file=sys.stderr)
+
+    from sixtydb_tts import generate_audio
+
+    result = generate_audio(
+        text=text,
+        output_path=output_path,
+        voice_id=voice_id,
+        stability=stability,
+        similarity=similarity,
+        speed=speed,
+        enhance=True,
+        transport="synthesize",
+        api_key=api_key,
+        verbose=verbose,
+    )
+    if not result.get("success"):
+        print(f"60db TTS error: {result.get('error')}", file=sys.stderr)
+        return False
+    return True
 
 
 def replace_audio(video_path: str, audio_path: str, output_path: str, verbose: bool = True) -> bool:
@@ -329,6 +411,7 @@ def transcribe_with_timestamps(
                 language_code=language,
                 tag_audio_events=False,
             )
+        record_scribe("redub.py", get_media_duration(audio_path), model_id)
 
         # Extract word-level timestamps
         words = [
@@ -354,27 +437,56 @@ def generate_tts_with_timestamps(
     output_path: str,
     model_id: str,
     verbose: bool = True,
+    stability: float | None = None,
+    similarity: float | None = None,
+    style: float = 0.0,
+    speed: float = 1.0,
 ) -> dict | None:
-    """Generate TTS with character-level timestamps."""
+    """Generate TTS with character-level timestamps.
+
+    Only Eleven v4 receives voice settings here (stability + similarity).
+    """
     if verbose:
         print(f"Generating TTS with timestamps...", file=sys.stderr)
 
     try:
-        result = client.text_to_speech.convert_with_timestamps(
-            text=text,
-            voice_id=voice_id,
-            model_id=model_id,
-        )
+        if is_dialogue_model(model_id):
+            # Eleven v4: Text to Dialogue with timestamps (chunked past ~2,000 chars)
+            warn_dialogue_ignored_settings(model_id, style, speed)
+            alignment = generate_dialogue_audio(
+                client,
+                text,
+                voice_id,
+                output_path,
+                model=model_id,
+                stability=stability,
+                similarity=similarity,
+                with_timestamps=True,
+            )["alignment"]
+            chars = alignment["characters"]
+            starts = alignment["starts"]
+            ends = alignment["ends"]
+        else:
+            # This call has never sent voice_settings, so in --sync mode these
+            # models use the voice's stored settings and ignore --stability,
+            # --similarity, --style and --speed. Left as it was.
+            result = client.text_to_speech.convert_with_timestamps(
+                text=text,
+                voice_id=voice_id,
+                model_id=model_id,
+            )
+            record_tts("redub.py", len(text), model_id)
 
-        # Save audio
-        audio_bytes = base64.b64decode(result.audio_base_64)
-        with open(output_path, "wb") as f:
-            f.write(audio_bytes)
+            # Save audio
+            audio_bytes = base64.b64decode(result.audio_base_64)
+            with open(output_path, "wb") as f:
+                f.write(audio_bytes)
+
+            chars = result.alignment.characters
+            starts = result.alignment.character_start_times_seconds
+            ends = result.alignment.character_end_times_seconds
 
         # Parse character timestamps into word timestamps
-        chars = result.alignment.characters
-        starts = result.alignment.character_start_times_seconds
-        ends = result.alignment.character_end_times_seconds
 
         words = []
         current_word = ""
@@ -518,6 +630,8 @@ def apply_synced_redub(
 def main():
     load_dotenv()
     args = parse_args()
+    args.model = resolve_model_id(args.model)
+    args.stt_model = resolve_model_id(args.stt_model)
 
     # Validate input file exists
     if not Path(args.input).exists():
@@ -534,19 +648,39 @@ def main():
             "  echo \"ELEVENLABS_API_KEY=your_key\" >> .env\n"
             "\n"
             "Alternative: Use Qwen3-TTS for free, self-hosted voice generation.\n"
-            "  python3 tools/qwen3_tts.py --setup",
+            "  uv run tools/qwen3_tts.py --setup",
             file=sys.stderr,
         )
         sys.exit(1)
 
-    # Get voice ID
-    voice_id = args.voice_id or get_voice_id()
-    if not voice_id:
-        print(
-            "Error: No voice ID provided. Use --voice-id or set ELEVENLABS_VOICE_ID",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+    # 60db TTS target: resolve its key + voice. STT still uses ElevenLabs Scribe
+    # (the api_key above), so the ElevenLabs key remains required even here.
+    sixtydb_api_key = None
+    if args.tts_provider == "60db":
+        sixtydb_api_key = get_sixtydb_api_key()
+        if not sixtydb_api_key:
+            print(
+                "Error: --tts-provider 60db requires a 60db API key.\n"
+                "  echo \"SIXTYDB_API_KEY=sk_live_your_key\" >> .env\n"
+                "\n"
+                "Note: transcription still uses ElevenLabs Scribe, so an "
+                "ELEVENLABS_API_KEY is also required.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+    # Get voice ID (resolution depends on the TTS provider)
+    if args.tts_provider == "60db":
+        from sixtydb_tts import DEFAULT_VOICE_ID as _SIXTYDB_DEFAULT_VOICE
+        voice_id = args.voice_id or get_sixtydb_voice_id() or _SIXTYDB_DEFAULT_VOICE
+    else:
+        voice_id = args.voice_id or get_voice_id()
+        if not voice_id:
+            print(
+                "Error: No voice ID provided. Use --voice-id or set ELEVENLABS_VOICE_ID",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     # Prepare output directory
     output_path = Path(args.output)
@@ -564,6 +698,7 @@ def main():
             "input": args.input,
             "output": str(output_path),
             "voice_id": voice_id,
+            "tts_provider": args.tts_provider,
             "tts_model": args.model,
             "stt_model": args.stt_model,
             "language": args.language,
@@ -639,25 +774,58 @@ def main():
                 if verbose:
                     print(f"Transcript saved to {args.save_transcript}", file=sys.stderr)
 
-            # Step 3a: Generate TTS with timestamps
-            tts_result = generate_tts_with_timestamps(
-                client,
-                transcript_text,
-                voice_id,
-                str(generated_audio),
-                args.model,
-                verbose=verbose,
-            )
-            if not tts_result:
-                print("Error: Failed to generate TTS audio", file=sys.stderr)
-                sys.exit(1)
+            # Step 3a: Generate TTS with word timestamps.
+            #   ElevenLabs: native character-timestamp endpoint.
+            #   60db: no timestamp API, so generate audio then run it back
+            #         through ElevenLabs Scribe to recover word timestamps.
+            if args.tts_provider == "60db":
+                if not generate_tts_60db(
+                    transcript_text,
+                    voice_id,
+                    str(generated_audio),
+                    sixtydb_api_key,
+                    args.stability,
+                    args.similarity,
+                    args.speed,
+                    verbose=verbose,
+                ):
+                    print("Error: Failed to generate TTS audio", file=sys.stderr)
+                    sys.exit(1)
+
+                tts_transcription = transcribe_with_timestamps(
+                    client,
+                    str(generated_audio),
+                    args.stt_model,
+                    args.language,
+                    verbose=verbose,
+                )
+                if not tts_transcription:
+                    print("Error: Failed to transcribe generated 60db audio for sync", file=sys.stderr)
+                    sys.exit(1)
+                tts_result = {"words": tts_transcription["words"]}
+            else:
+                tts_result = generate_tts_with_timestamps(
+                    client,
+                    transcript_text,
+                    voice_id,
+                    str(generated_audio),
+                    args.model,
+                    verbose=verbose,
+                    stability=args.stability,
+                    similarity=args.similarity,
+                    style=args.style,
+                    speed=args.speed,
+                )
+                if not tts_result:
+                    print("Error: Failed to generate TTS audio", file=sys.stderr)
+                    sys.exit(1)
 
             tts_words = tts_result["words"]
 
             # Use actual audio file duration (more accurate than timestamp data)
             tts_duration = get_media_duration(str(generated_audio))
             if not tts_duration:
-                tts_duration = tts_result["duration"]  # Fallback to timestamp data
+                tts_duration = tts_result.get("duration")  # Fallback to timestamp data (ElevenLabs only)
 
             if verbose:
                 print(f"TTS: {len(tts_words)} words, {tts_duration:.1f}s duration", file=sys.stderr)
@@ -726,18 +894,31 @@ def main():
                 print(f"Transcript: {len(transcript_text)} characters", file=sys.stderr)
 
             # Step 3: Generate TTS with new voice
-            if not generate_tts(
-                client,
-                transcript_text,
-                voice_id,
-                str(generated_audio),
-                args.model,
-                args.stability,
-                args.similarity,
-                args.style,
-                args.speed,
-                verbose=verbose,
-            ):
+            if args.tts_provider == "60db":
+                tts_ok = generate_tts_60db(
+                    transcript_text,
+                    voice_id,
+                    str(generated_audio),
+                    sixtydb_api_key,
+                    args.stability,
+                    args.similarity,
+                    args.speed,
+                    verbose=verbose,
+                )
+            else:
+                tts_ok = generate_tts(
+                    client,
+                    transcript_text,
+                    voice_id,
+                    str(generated_audio),
+                    args.model,
+                    args.stability,
+                    args.similarity,
+                    args.style,
+                    args.speed,
+                    verbose=verbose,
+                )
+            if not tts_ok:
                 print("Error: Failed to generate TTS audio", file=sys.stderr)
                 sys.exit(1)
 
@@ -756,6 +937,7 @@ def main():
             "input": args.input,
             "output": str(output_path),
             "voice_id": voice_id,
+            "tts_provider": args.tts_provider,
             "tts_model": args.model,
             "transcript_chars": len(transcript_text),
             "sync_mode": args.sync,

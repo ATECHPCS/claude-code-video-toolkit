@@ -7,41 +7,41 @@ Cloud providers: RunPod (default), Modal.
 
 Usage:
     # Built-in speaker (RunPod, default)
-    python tools/qwen3_tts.py --text "Hello world" --speaker Ryan --output hello.mp3
+    uv run tools/qwen3_tts.py --text "Hello world" --speaker Ryan --output hello.mp3
 
     # Using Modal instead of RunPod
-    python tools/qwen3_tts.py --text "Hello world" --cloud modal --output hello.mp3
+    uv run tools/qwen3_tts.py --text "Hello world" --cloud modal --output hello.mp3
 
     # With tone preset
-    python tools/qwen3_tts.py --text "Hello world" --tone warm --output hello.mp3
+    uv run tools/qwen3_tts.py --text "Hello world" --tone warm --output hello.mp3
 
     # With custom emotion/style instruction (overrides --tone)
-    python tools/qwen3_tts.py --text "I'm so excited!" --instruct "Speak enthusiastically" --output excited.mp3
+    uv run tools/qwen3_tts.py --text "I'm so excited!" --instruct "Speak enthusiastically" --output excited.mp3
 
     # List tone presets
-    python tools/qwen3_tts.py --list-tones
+    uv run tools/qwen3_tts.py --list-tones
 
     # Voice cloning
-    python tools/qwen3_tts.py --text "Hello" --ref-audio sample.wav --ref-text "transcript" --output cloned.mp3
+    uv run tools/qwen3_tts.py --text "Hello" --ref-audio sample.wav --ref-text "transcript" --output cloned.mp3
 
     # List built-in voices
-    python tools/qwen3_tts.py --list-voices
+    uv run tools/qwen3_tts.py --list-voices
 
     # Setup endpoint (RunPod)
-    python tools/qwen3_tts.py --setup
+    uv run tools/qwen3_tts.py --setup
 
     # Setup endpoint (Modal)
-    python tools/qwen3_tts.py --setup --cloud modal
+    uv run tools/qwen3_tts.py --setup --cloud modal
 
 Setup:
     RunPod:
         1. Create account at runpod.io
-        2. Run: python tools/qwen3_tts.py --setup
+        2. Run: uv run tools/qwen3_tts.py --setup
         3. Or manually deploy docker/runpod-qwen3-tts/ and add endpoint ID to .env
 
     Modal:
-        1. pip install modal && python3 -m modal setup
-        2. Run: python tools/qwen3_tts.py --setup --cloud modal
+        1. uv sync --extra modal && uv run modal setup
+        2. Run: uv run tools/qwen3_tts.py --setup --cloud modal
         3. Or manually: modal deploy docker/modal-qwen3-tts/app.py
 """
 from __future__ import annotations
@@ -57,6 +57,7 @@ from pathlib import Path
 import requests
 
 sys.path.insert(0, str(Path(__file__).parent))
+
 
 # Docker image for RunPod endpoint
 QWEN3_TTS_DOCKER_IMAGE = "ghcr.io/conalmullan/video-toolkit-qwen3-tts:latest"
@@ -110,7 +111,7 @@ def resolve_tone(tone: str | None, instruct: str) -> str:
 
 
 from file_transfer import (
-    upload_to_storage, download_from_r2, delete_from_r2,
+    upload_to_storage, download_from_r2, r2_cleanup,
     download_from_url, get_r2_payload_config,
 )
 
@@ -177,229 +178,233 @@ def generate_audio(
       batch call:  {success, outputs: [{output, duration_seconds, ...}, ...]}
     """
     start_time = time.time()
-    r2_keys_to_cleanup = []
+    with r2_cleanup() as r2_keys_to_cleanup:
+        # Normalize inputs
+        is_batch = isinstance(text, list)
+        texts = text if is_batch else [text]
+        out_paths = output_path if is_batch else [output_path]
+        if len(out_paths) != len(texts):
+            return {"success": False, "error": "text and output_path must have matching lengths"}
+        if any(not t for t in texts):
+            return {"success": False, "error": "all texts must be non-empty strings"}
 
-    # Normalize inputs
-    is_batch = isinstance(text, list)
-    texts = text if is_batch else [text]
-    out_paths = output_path if is_batch else [output_path]
-    if len(out_paths) != len(texts):
-        return {"success": False, "error": "text and output_path must have matching lengths"}
-    if any(not t for t in texts):
-        return {"success": False, "error": "all texts must be non-empty strings"}
+        # Get R2 config (used for file transfer regardless of cloud provider)
+        r2_payload = get_r2_payload_config()
 
-    # Get R2 config (used for file transfer regardless of cloud provider)
-    r2_payload = get_r2_payload_config()
+        # Determine mode
+        if design_instruct is not None:
+            if is_batch:
+                return {"success": False, "error": "voice_design mode expects a single seed text, not a batch"}
+            mode = "voice_design"
+        elif ref_audio:
+            mode = "clone"
+        else:
+            mode = "custom_voice"
 
-    # Determine mode
-    if design_instruct is not None:
-        if is_batch:
-            return {"success": False, "error": "voice_design mode expects a single seed text, not a batch"}
-        mode = "voice_design"
-    elif ref_audio:
-        mode = "clone"
-    else:
-        mode = "custom_voice"
-
-    # Upload reference audio for clone mode
-    ref_audio_url = None
-    if mode == "clone":
-        if not Path(ref_audio).exists():
-            return {"success": False, "error": f"Reference audio not found: {ref_audio}"}
-        if not ref_text:
-            return {"success": False, "error": "ref_text is required for voice cloning"}
-
-        # The Modal app accepts the clip inline, so a voice sample never has to
-        # touch a public file host.
-        if cloud != "modal":
-            ref_audio_url, ref_r2_key = upload_to_storage(ref_audio, "qwen3-tts/input")
-            if not ref_audio_url:
-                return {"success": False, "error": "Failed to upload reference audio"}
-            if ref_r2_key:
-                r2_keys_to_cleanup.append(ref_r2_key)
-
-    if verbose:
-        print(f"Cloud provider: {cloud}", file=sys.stderr)
+        # Upload reference audio for clone mode
+        ref_audio_url = None
         if mode == "clone":
-            print(f"Mode: voice clone ({len(texts)} utterance{'s' if len(texts) > 1 else ''}, shared prompt)", file=sys.stderr)
-        elif mode == "voice_design":
-            print(f"Mode: voice design (instruct={design_instruct[:60]!r}...)", file=sys.stderr)
-        else:
-            print(f"Speaker: {speaker}, Language: {language}, mode: custom_voice", file=sys.stderr)
+            if not Path(ref_audio).exists():
+                return {"success": False, "error": f"Reference audio not found: {ref_audio}"}
+            if not ref_text:
+                return {"success": False, "error": "ref_text is required for voice cloning"}
 
-    # Build payload (same format for both providers)
-    payload = {
-        "input": {
-            "text": texts if is_batch else texts[0],
-            "mode": mode,
-            "language": language,
-            "output_format": output_format,
-        }
-    }
-
-    if mode == "clone":
-        if ref_audio_url:
-            payload["input"]["ref_audio_url"] = ref_audio_url
-        else:
-            payload["input"]["ref_audio_base64"] = base64.b64encode(Path(ref_audio).read_bytes()).decode("ascii")
-        payload["input"]["ref_text"] = ref_text
-    elif mode == "voice_design":
-        payload["input"]["instruct"] = design_instruct
-    else:
-        payload["input"]["speaker"] = speaker
-        if instruct:
-            payload["input"]["instruct"] = instruct
-
-    if temperature is not None:
-        payload["input"]["temperature"] = temperature
-    if top_p is not None:
-        payload["input"]["top_p"] = top_p
-
-    if r2_payload:
-        payload["input"]["r2"] = r2_payload
-
-    # Submit job via cloud_gpu abstraction
-    try:
-        from cloud_gpu import call_cloud_endpoint
-    except ImportError:
-        sys.path.insert(0, str(Path(__file__).parent))
-        from cloud_gpu import call_cloud_endpoint
-
-    progress_label = (
-        f"Designing voice" if mode == "voice_design"
-        else (f"Generating {len(texts)} utterances" if is_batch else "Generating speech")
-    )
-    # Batch calls can be longer-running; scale timeout by count
-    effective_timeout = timeout * max(1, len(texts) // 3 + 1)
-
-    output, elapsed = call_cloud_endpoint(
-        provider=cloud,
-        payload=payload,
-        tool_name="qwen3_tts",
-        timeout=effective_timeout,
-        poll_interval=3,
-        progress_label=progress_label,
-        verbose=verbose,
-        progress=progress,
-    )
-
-    if isinstance(output, dict) and output.get("error"):
-        return {"success": False, "error": output["error"]}
-
-    # Parse response — handler returns `outputs: [...]` always; legacy top-level
-    # keys also present when input was single-text. Use `outputs` uniformly.
-    outputs_list = None
-    if isinstance(output, dict):
-        if isinstance(output.get("outputs"), list):
-            outputs_list = output["outputs"]
-        else:
-            # Pre-v0.2 handler or single-shot legacy response — synthesize a
-            # one-item list from top-level keys.
-            legacy_item = {
-                k: output[k] for k in ("audio_url", "r2_key", "audio_base64", "duration_seconds")
-                if k in output
-            }
-            if legacy_item:
-                outputs_list = [legacy_item]
-
-    if not outputs_list or len(outputs_list) != len(texts):
-        return {
-            "success": False,
-            "error": f"Expected {len(texts)} output(s), got {len(outputs_list) if outputs_list else 0}: "
-                     f"{list(output.keys()) if isinstance(output, dict) else output}",
-        }
-
-    # Download all outputs
-    downloaded_items = []
-    for i, (item, dest_path) in enumerate(zip(outputs_list, out_paths)):
-        Path(dest_path).parent.mkdir(parents=True, exist_ok=True)
-        downloaded = False
-
-        r2_key = item.get("r2_key")
-        url = item.get("audio_url")
-
-        if r2_key:
-            if verbose:
-                print(f"Downloading output {i+1}/{len(outputs_list)} from R2...", file=sys.stderr)
-            downloaded = download_from_r2(r2_key, dest_path)
-            if downloaded:
-                r2_keys_to_cleanup.append(r2_key)
-                if verbose:
-                    size_kb = Path(dest_path).stat().st_size // 1024
-                    print(f"  Downloaded: {dest_path} ({size_kb}KB)", file=sys.stderr)
-
-        if not downloaded and url:
-            downloaded = download_from_url(url, dest_path, verbose=verbose)
-
-        if not downloaded:
-            audio_base64 = item.get("audio_base64")
-            if audio_base64:
-                Path(dest_path).write_bytes(base64.b64decode(audio_base64))
-                downloaded = True
-                if verbose:
-                    size_kb = Path(dest_path).stat().st_size // 1024
-                    print(f"  Decoded from base64: {dest_path} ({size_kb}KB)", file=sys.stderr)
-
-        if not downloaded:
-            # Cleanup before returning
-            for key in r2_keys_to_cleanup:
-                delete_from_r2(key)
-            return {"success": False, "error": f"No audio in output[{i}]: {list(item.keys())}"}
-
-        duration = get_audio_duration(dest_path)
-        item_result = {
-            "output": dest_path,
-            "duration_seconds": round(duration, 2) if duration else None,
-            "duration_frames_30fps": int(duration * 30) if duration else None,
-            "script_chars": len(texts[i]),
-        }
-
-        # Pacing QC (voice_design seed sentences are auditions, not narration)
-        if mode != "voice_design":
-            from pacing import clamp_pace, pace_label
-            if max_wpm:
-                clamp = clamp_pace(dest_path, texts[i], max_wpm, verbose=verbose)
-                if clamp.get("applied"):
-                    new_dur = clamp["duration_seconds"]
-                    item_result["duration_seconds"] = new_dur
-                    item_result["duration_frames_30fps"] = (
-                        int(new_dur * 30) if new_dur else None
+            # The Modal app accepts the clip inline, so a voice sample never has to
+            # touch a public file host.
+            if cloud != "modal":
+                ref_audio_url, ref_r2_key = upload_to_storage(ref_audio, "qwen3-tts/input")
+                if not ref_audio_url:
+                    return {"success": False, "error": "Failed to upload reference audio"}
+                if ref_r2_key:
+                    r2_keys_to_cleanup.append(ref_r2_key)
+                else:
+                    # no bucket of your own: the recording went to a public temporary file host
+                    print(
+                        "Warning: the voice recording was uploaded to a public temporary file host, because no R2\n"
+                        "  bucket is set up. Anyone with the link can fetch it until it expires (a day or more).\n"
+                        "  For a voice you would not post in public, set up R2 first (/setup).",
+                        file=sys.stderr,
                     )
-                    item_result["pace_adjusted"] = {
-                        "original_wpm": clamp["original_wpm"],
-                        "atempo": clamp["atempo"],
-                    }
-                elif clamp.get("error") and verbose:
-                    print(f"  Pace clamp skipped: {clamp['error']}", file=sys.stderr)
-            wpm, label = pace_label(texts[i], item_result["duration_seconds"])
-            item_result["wpm"] = wpm
-            item_result["pacing"] = label
-            if verbose and label in ("fast", "slow"):
-                print(
-                    f"  Pacing warning: {Path(dest_path).name} is {wpm:.0f} wpm "
-                    f"({label}; comfortable narration is 140-160). "
-                    "Consider --max-wpm to auto-correct.",
-                    file=sys.stderr,
-                )
 
-        downloaded_items.append(item_result)
+        if verbose:
+            print(f"Cloud provider: {cloud}", file=sys.stderr)
+            if mode == "clone":
+                print(f"Mode: voice clone ({len(texts)} utterance{'s' if len(texts) > 1 else ''}, shared prompt)", file=sys.stderr)
+            elif mode == "voice_design":
+                print(f"Mode: voice design (instruct={design_instruct[:60]!r}...)", file=sys.stderr)
+            else:
+                print(f"Speaker: {speaker}, Language: {language}, mode: custom_voice", file=sys.stderr)
 
-    # Cleanup R2 objects
-    for key in r2_keys_to_cleanup:
-        delete_from_r2(key)
-
-    if is_batch:
-        return {
-            "success": True,
-            "outputs": downloaded_items,
-            "mode": mode,
+        # Build payload (same format for both providers)
+        payload = {
+            "input": {
+                "text": texts if is_batch else texts[0],
+                "mode": mode,
+                "language": language,
+                "output_format": output_format,
+            }
         }
-    else:
-        return {
-            "success": True,
-            **downloaded_items[0],
-            "mode": mode,
-        }
+
+        if mode == "clone":
+            if ref_audio_url:
+                payload["input"]["ref_audio_url"] = ref_audio_url
+            else:
+                payload["input"]["ref_audio_base64"] = base64.b64encode(Path(ref_audio).read_bytes()).decode("ascii")
+            payload["input"]["ref_text"] = ref_text
+        elif mode == "voice_design":
+            payload["input"]["instruct"] = design_instruct
+        else:
+            payload["input"]["speaker"] = speaker
+            if instruct:
+                payload["input"]["instruct"] = instruct
+
+        if temperature is not None:
+            payload["input"]["temperature"] = temperature
+        if top_p is not None:
+            payload["input"]["top_p"] = top_p
+
+        if r2_payload:
+            payload["input"]["r2"] = r2_payload
+
+        # Submit job via cloud_gpu abstraction
+        try:
+            from cloud_gpu import call_cloud_endpoint
+        except ImportError:
+            sys.path.insert(0, str(Path(__file__).parent))
+            from cloud_gpu import call_cloud_endpoint
+
+        progress_label = (
+            f"Designing voice" if mode == "voice_design"
+            else (f"Generating {len(texts)} utterances" if is_batch else "Generating speech")
+        )
+        # Batch calls can be longer-running; scale timeout by count
+        effective_timeout = timeout * max(1, len(texts) // 3 + 1)
+
+        output, elapsed = call_cloud_endpoint(
+            provider=cloud,
+            payload=payload,
+            tool_name="qwen3_tts",
+            timeout=effective_timeout,
+            poll_interval=3,
+            progress_label=progress_label,
+            verbose=verbose,
+            progress=progress,
+        )
+
+        if isinstance(output, dict) and output.get("error"):
+            return {"success": False, "error": output["error"]}
+
+        # Parse response — handler returns `outputs: [...]` always; legacy top-level
+        # keys also present when input was single-text. Use `outputs` uniformly.
+        outputs_list = None
+        if isinstance(output, dict):
+            if isinstance(output.get("outputs"), list):
+                outputs_list = output["outputs"]
+            else:
+                # Pre-v0.2 handler or single-shot legacy response — synthesize a
+                # one-item list from top-level keys.
+                legacy_item = {
+                    k: output[k] for k in ("audio_url", "r2_key", "audio_base64", "duration_seconds")
+                    if k in output
+                }
+                if legacy_item:
+                    outputs_list = [legacy_item]
+
+        if not outputs_list or len(outputs_list) != len(texts):
+            return {
+                "success": False,
+                "error": f"Expected {len(texts)} output(s), got {len(outputs_list) if outputs_list else 0}: "
+                         f"{list(output.keys()) if isinstance(output, dict) else output}",
+            }
+
+        # Download all outputs
+        downloaded_items = []
+        for i, (item, dest_path) in enumerate(zip(outputs_list, out_paths)):
+            Path(dest_path).parent.mkdir(parents=True, exist_ok=True)
+            downloaded = False
+
+            r2_key = item.get("r2_key")
+            url = item.get("audio_url")
+
+            if r2_key:
+                if verbose:
+                    print(f"Downloading output {i+1}/{len(outputs_list)} from R2...", file=sys.stderr)
+                downloaded = download_from_r2(r2_key, dest_path)
+                if downloaded:
+                    r2_keys_to_cleanup.append(r2_key)
+                    if verbose:
+                        size_kb = Path(dest_path).stat().st_size // 1024
+                        print(f"  Downloaded: {dest_path} ({size_kb}KB)", file=sys.stderr)
+
+            if not downloaded and url:
+                downloaded = download_from_url(url, dest_path, verbose=verbose)
+                # Same object the r2_key names -- register it however we fetched it.
+                if downloaded and r2_key:
+                    r2_keys_to_cleanup.append(r2_key)
+
+            if not downloaded:
+                audio_base64 = item.get("audio_base64")
+                if audio_base64:
+                    Path(dest_path).write_bytes(base64.b64decode(audio_base64))
+                    downloaded = True
+                    if verbose:
+                        size_kb = Path(dest_path).stat().st_size // 1024
+                        print(f"  Decoded from base64: {dest_path} ({size_kb}KB)", file=sys.stderr)
+
+            if not downloaded:
+                return {"success": False, "error": f"No audio in output[{i}]: {list(item.keys())}"}
+
+            duration = get_audio_duration(dest_path)
+            item_result = {
+                "output": dest_path,
+                "duration_seconds": round(duration, 2) if duration else None,
+                "duration_frames_30fps": int(duration * 30) if duration else None,
+                "script_chars": len(texts[i]),
+            }
+
+            # Pacing QC (voice_design seed sentences are auditions, not narration)
+            if mode != "voice_design":
+                from pacing import clamp_pace, pace_label
+                if max_wpm:
+                    clamp = clamp_pace(dest_path, texts[i], max_wpm, verbose=verbose)
+                    if clamp.get("applied"):
+                        new_dur = clamp["duration_seconds"]
+                        item_result["duration_seconds"] = new_dur
+                        item_result["duration_frames_30fps"] = (
+                            int(new_dur * 30) if new_dur else None
+                        )
+                        item_result["pace_adjusted"] = {
+                            "original_wpm": clamp["original_wpm"],
+                            "atempo": clamp["atempo"],
+                            "floored": clamp["floored"],
+                        }
+                    elif clamp.get("error") and verbose:
+                        print(f"  Pace clamp skipped: {clamp['error']}", file=sys.stderr)
+                wpm, label = pace_label(texts[i], item_result["duration_seconds"])
+                item_result["wpm"] = wpm
+                item_result["pacing"] = label
+                if verbose and label in ("fast", "slow"):
+                    print(
+                        f"  Pacing warning: {Path(dest_path).name} is {wpm:.0f} wpm "
+                        f"({label}; comfortable narration is 140-160). "
+                        "Consider --max-wpm to auto-correct.",
+                        file=sys.stderr,
+                    )
+
+            downloaded_items.append(item_result)
+
+        if is_batch:
+            return {
+                "success": True,
+                "outputs": downloaded_items,
+                "mode": mode,
+            }
+        else:
+            return {
+                "success": True,
+                **downloaded_items[0],
+                "mode": mode,
+            }
 
 
 # =============================================================================
@@ -702,7 +707,7 @@ def setup_runpod(gpu_id: str = "AMPERE_24", verbose: bool = True) -> dict:
             print(f"Endpoint ID:  {result['endpoint_id']}")
             print()
             print("You can now run:")
-            print('  python tools/qwen3_tts.py --text "Hello world" --speaker Ryan --output hello.mp3')
+            print('  uv run tools/qwen3_tts.py --text "Hello world" --speaker Ryan --output hello.mp3')
             print()
 
     except Exception as e:
@@ -720,151 +725,29 @@ def setup_runpod(gpu_id: str = "AMPERE_24", verbose: bool = True) -> dict:
 def setup_modal(verbose: bool = True) -> dict:
     """Set up Modal endpoint for Qwen3-TTS.
 
-    Deploys the Modal app and saves the endpoint URL to .env.
-    Requires: pip install modal && python3 -m modal setup
+    Deploys the Modal app and saves the endpoint URL to .env, via the shared
+    tools/modal_setup.py. Requires: uv sync --extra modal && uv run modal setup
     """
-    import shutil
-    import subprocess
-
-    result = {
-        "success": False,
-        "endpoint_url": None,
-    }
-
-    if verbose:
-        print("=" * 60)
-        print("Modal Setup (Qwen3-TTS Speech Generation)")
-        print("=" * 60)
-        print()
-
-    # Check modal CLI is installed
-    if not shutil.which("modal"):
-        result["error"] = (
-            "Modal CLI not found. Install with:\n"
-            "  pip install modal\n"
-            "  python3 -m modal setup"
-        )
-        if verbose:
-            print(f"Error: {result['error']}", file=sys.stderr)
-        return result
-
-    # Find the app file
-    app_file = Path(__file__).parent.parent / "docker" / "modal-qwen3-tts" / "app.py"
-    if not app_file.exists():
-        result["error"] = f"Modal app file not found: {app_file}"
-        if verbose:
-            print(f"Error: {result['error']}", file=sys.stderr)
-        return result
-
-    if verbose:
-        print(f"[1/3] Deploying Modal app: {app_file}")
-        print("  This will build the container image and create the web endpoint.")
-        print("  First deploy may take 5-10 minutes (downloading model weights)...")
-        print()
-
     try:
-        deploy_result = subprocess.run(
-            ["modal", "deploy", str(app_file)],
-            capture_output=True,
-            text=True,
-            timeout=900,  # 15 min for first deploy with model download
-        )
+        import modal  # noqa: F401
+    except ImportError:
+        return {"success": False, "endpoint_url": None, "error": (
+            "Modal SDK not found. Install with:\n"
+            "  uv sync --extra modal\n"
+            "  uv run modal setup"
+        )}
+    from modal_setup import APPS, deploy
 
-        if deploy_result.returncode != 0:
-            result["error"] = f"Modal deploy failed:\n{deploy_result.stderr}"
-            if verbose:
-                print(f"Error: {result['error']}", file=sys.stderr)
-            return result
-
-        if verbose:
-            print(deploy_result.stdout)
-
-        # Parse endpoint URL from deploy output
-        # Modal prints lines like: Created web endpoint ... => https://workspace--app-name-fn.modal.run
-        endpoint_url = None
-        for line in deploy_result.stdout.splitlines():
-            if "modal.run" in line:
-                # Extract URL from the line
-                import re
-                urls = re.findall(r'https://[^\s"\']+modal\.run[^\s"\']*', line)
-                if urls:
-                    endpoint_url = urls[0]
-                    break
-
-        if not endpoint_url:
-            # Try stderr too (some modal versions output there)
-            for line in deploy_result.stderr.splitlines():
-                if "modal.run" in line:
-                    import re
-                    urls = re.findall(r'https://[^\s"\']+modal\.run[^\s"\']*', line)
-                    if urls:
-                        endpoint_url = urls[0]
-                        break
-
-        if not endpoint_url:
-            result["error"] = (
-                "Deploy succeeded but could not parse endpoint URL from output.\n"
-                "Check `modal app list` for the URL and add to .env manually:\n"
-                "  MODAL_QWEN3_TTS_ENDPOINT_URL=https://your-workspace--video-toolkit-qwen3-tts-qwen3tts-generate.modal.run"
-            )
-            if verbose:
-                print(f"Warning: {result['error']}", file=sys.stderr)
-            return result
-
-        result["endpoint_url"] = endpoint_url
-
-        if verbose:
-            print(f"[2/3] Endpoint URL: {endpoint_url}")
-            print("[3/3] Saving configuration...")
-
-        # Save to .env
-        env_path = Path(__file__).parent.parent / ".env"
-        env_var = "MODAL_QWEN3_TTS_ENDPOINT_URL"
-
-        if env_path.exists():
-            env_content = env_path.read_text()
-            if env_var in env_content:
-                # Update existing
-                lines = env_content.splitlines()
-                updated = False
-                for i, line in enumerate(lines):
-                    if line.startswith(f"{env_var}="):
-                        lines[i] = f"{env_var}={endpoint_url}"
-                        updated = True
-                        break
-                if updated:
-                    env_path.write_text("\n".join(lines) + "\n")
-            else:
-                with open(env_path, "a") as f:
-                    f.write(f"\n{env_var}={endpoint_url}\n")
+    result = deploy(APPS["qwen3_tts"])
+    if verbose:
+        if result["success"]:
+            print(f"Saved: {result['env_var']}={result['endpoint_url']}")
+            print('You can now run:\n  uv run tools/qwen3_tts.py --text "Hello world" '
+                  '--cloud modal --output hello.mp3')
         else:
-            env_path.write_text(f"{env_var}={endpoint_url}\n")
-
-        if verbose:
-            print(f"  Saved: {env_var}={endpoint_url}")
-
-        result["success"] = True
-
-        if verbose:
-            print()
-            print("=" * 60)
-            print("Setup Complete!")
-            print("=" * 60)
-            print(f"Endpoint: {endpoint_url}")
-            print()
-            print("You can now run:")
-            print('  python tools/qwen3_tts.py --text "Hello world" --cloud modal --output hello.mp3')
-            print()
-
-    except subprocess.TimeoutExpired:
-        result["error"] = "Modal deploy timed out after 15 minutes"
-        if verbose:
             print(f"Error: {result['error']}", file=sys.stderr)
-    except Exception as e:
-        result["error"] = str(e)
-        if verbose:
-            print(f"Error: {e}", file=sys.stderr)
-
+            if result.get("hint"):
+                print(f"  {result['hint']}", file=sys.stderr)
     return result
 
 
@@ -875,25 +758,25 @@ def parse_args():
         epilog="""
 Examples:
   # Built-in speaker (RunPod, default)
-  python tools/qwen3_tts.py --text "Hello world" --speaker Ryan --output hello.mp3
+  uv run tools/qwen3_tts.py --text "Hello world" --speaker Ryan --output hello.mp3
 
   # Using Modal instead
-  python tools/qwen3_tts.py --text "Hello world" --cloud modal --output hello.mp3
+  uv run tools/qwen3_tts.py --text "Hello world" --cloud modal --output hello.mp3
 
   # With emotion control
-  python tools/qwen3_tts.py --text "Great news!" --instruct "Speak enthusiastically" --output excited.mp3
+  uv run tools/qwen3_tts.py --text "Great news!" --instruct "Speak enthusiastically" --output excited.mp3
 
   # Voice cloning
-  python tools/qwen3_tts.py --text "Hello" --ref-audio sample.wav --ref-text "transcript" --output cloned.mp3
+  uv run tools/qwen3_tts.py --text "Hello" --ref-audio sample.wav --ref-text "transcript" --output cloned.mp3
 
   # List voices
-  python tools/qwen3_tts.py --list-voices
+  uv run tools/qwen3_tts.py --list-voices
 
   # Setup endpoint (RunPod)
-  python tools/qwen3_tts.py --setup
+  uv run tools/qwen3_tts.py --setup
 
   # Setup endpoint (Modal)
-  python tools/qwen3_tts.py --setup --cloud modal
+  uv run tools/qwen3_tts.py --setup --cloud modal
         """,
     )
 
@@ -985,6 +868,13 @@ Examples:
              "voices inherit pace from the reference and resist temperature.",
     )
     parser.add_argument(
+        "--min-tempo",
+        type=float,
+        default=None,
+        help="Stretch floor for --max-wpm (default 0.85, lowest 0.7). Lower it "
+             "when a voice still lands over target after the clamp.",
+    )
+    parser.add_argument(
         "--cloud",
         type=str,
         default="modal",
@@ -1040,6 +930,13 @@ Examples:
 def main():
     args = parse_args()
     verbose = not args.json
+    if args.min_tempo is not None:
+        import pacing
+        try:
+            pacing.set_min_tempo(args.min_tempo)
+        except ValueError as e:
+            print(f"Error: --min-tempo: {e}", file=sys.stderr)
+            sys.exit(1)
 
     from cloud_gpu import ProgressReporter
     reporter = ProgressReporter(mode=args.progress)

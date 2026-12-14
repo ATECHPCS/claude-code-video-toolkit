@@ -35,6 +35,13 @@ out/
 *.webm
 *.gif
 *.mov
+# the Pages site's own clips are part of the site
+!site/media/*.mp4
+# a brand's idents are small clips that templates play (brands/<name>/ident/)
+!brands/*/ident/*.mp4
+!brands/*/ident/*.webm
+# a template keeps the clips of the brand ident it plays (its scripts/ident.py copies them from the brand)
+!templates/*/public/ident/*.mp4
 
 # But DO track the README banner assets
 !assets/banner/**
@@ -42,6 +49,8 @@ out/
 # And the two ds-crt-stinger reference assets: the LTX-2 boot clip costs ~$0.30
 # + 4 min to regenerate, and the GIF is the example's README preview.
 !examples/ds-crt-stinger/ds_boot_astro.mp4
+# the LTX clip in Made with itself's Generate scene (0.5 MB), so the example renders as published
+!examples/toolkit-made-itself/public/video/desk.mp4
 !examples/ds-crt-stinger/ds_stinger_astro.gif
 
 # Remotion
@@ -76,13 +85,29 @@ tmp/
 temp/
 *.tmp
 
-# Voice samples (may contain personal audio)
-assets/voices/*.mp3
-assets/voices/*.wav
-assets/voices/*.m4a
+# Voice samples (may contain personal audio). Recursive: clone references are
+# often filed per-voice (assets/voices/<name>/ref.wav), which a single-level
+# glob would miss. Extension-scoped so metadata (README, manifests) stays tracked.
+assets/voices/**/*.mp3
+assets/voices/**/*.wav
+assets/voices/**/*.m4a
+assets/voices/**/*.flac
+assets/voices/**/*.ogg
 
 # Projects directory (user's local video work - not part of toolkit)
 projects/
+
+# Async video jobs (tools/video_job.py): state, logs, project copies and renders
+jobs/
+
+# Kits (tools/video_job.py): people's photos and voices stay local; only the README and the example are tracked
+kits/*
+!kits/README.md
+!kits/example/
+
+# Scratch directory (local experiment output — generated images, test renders,
+# one-off scripts). Tools that write to the repo root should target scratch/.
+scratch/
 
 # Keep directory structure
 !projects/.gitkeep
@@ -101,10 +126,13 @@ examples/*/out/
 examples/*/.text_cache/
 examples/*/chart_anim.mp4
 
-# Playwright recordings (can be large)
-playwright/output/*.mp4
+# Playwright recordings and run artifacts (videos, screenshots, audit JSON)
+playwright/output/
 playwright/recordings/*.mp4
 .ai_dev/
 
 # Local TTS voice references + portraits (do not publish; fork is public)
 voices/
+
+# Kiro CLI generated skills/steering (scripts/migrate_to_kiro.py)
+.kiro/

@@ -1,29 +1,32 @@
 #!/usr/bin/env python3
 """
-AI video generation using LTX-2.3 (22B DiT model).
+AI video generation using LTX-2 (22B DiT model).
 
 Generates ~5 second video clips from text prompts or images via Modal cloud GPU.
 Supports text-to-video and image-to-video with joint audio generation.
 
+The Modal app runs LTX-2.3 by default, or LTX-2.5 if it was deployed with
+LTX2_VERSION=2.5. The "Model:" line printed after each clip says which one ran.
+
 Examples:
   # Text-to-video
-  python tools/ltx2.py --prompt "A cat playing with yarn in a sunlit room"
+  uv run tools/ltx2.py --prompt "A cat playing with yarn in a sunlit room"
 
   # Higher resolution
-  python tools/ltx2.py --prompt "Ocean waves at sunset" --width 1024 --height 576
+  uv run tools/ltx2.py --prompt "Ocean waves at sunset" --width 1024 --height 576
 
   # Image-to-video (animate a still image)
-  python tools/ltx2.py --prompt "Camera slowly pans right" --input photo.jpg
+  uv run tools/ltx2.py --prompt "Camera slowly pans right" --input photo.jpg
 
   # Fast mode (fewer steps, lower quality)
-  python tools/ltx2.py --prompt "A rocket launch" --quality fast
+  uv run tools/ltx2.py --prompt "A rocket launch" --quality fast
 
   # Custom parameters
-  python tools/ltx2.py --prompt "A timelapse of flowers blooming" \\
+  uv run tools/ltx2.py --prompt "A timelapse of flowers blooming" \\
       --num-frames 161 --fps 24 --steps 40 --seed 42
 
   # Output to specific file
-  python tools/ltx2.py --prompt "A dog running on the beach" --output dog_beach.mp4
+  uv run tools/ltx2.py --prompt "A dog running on the beach" --output dog_beach.mp4
 """
 
 import argparse
@@ -36,13 +39,13 @@ try:
     from dotenv import load_dotenv
 except ImportError as e:
     print(f"Missing dependency: {e}")
-    print("Install with: pip install python-dotenv")
+    print("Install with: uv sync")
     sys.exit(1)
 
 load_dotenv()
 
 sys.path.insert(0, str(Path(__file__).parent))
-from file_transfer import download_from_url, get_r2_payload_config
+from file_transfer import delete_from_r2, download_from_url, get_r2_payload_config
 
 # Style LoRA presets. Keep keys in sync with AVAILABLE_LORAS in
 # docker/modal-ltx2/app.py — the server only accepts keys it has baked in.
@@ -190,7 +193,11 @@ def generate_video(
     # Download or decode result
     if "output_url" in result:
         log("Downloading from R2...", "dim")
-        download_from_url(result["output_url"], output_path, verbose=False)
+        if download_from_url(result["output_url"], output_path, verbose=False):
+            # The GPU side leaves the result object in R2. Drop it once the
+            # download succeeded, so the bucket does not grow without bound.
+            if result.get("r2_key"):
+                delete_from_r2(result["r2_key"])
     elif "video_base64" in result:
         with open(output_path, "wb") as f:
             f.write(base64.b64decode(result["video_base64"]))
@@ -203,6 +210,8 @@ def generate_video(
     out_seed = result.get("seed", "unknown")
 
     log(f"Saved: {output_path}", "success")
+    if result.get("model"):
+        log(f"Model: {result['model']}", "dim")
     log(f"Duration: {out_duration}s, {result.get('num_frames', num_frames)} frames @ {result.get('fps', fps)}fps", "dim")
     log(f"Time: {elapsed:.1f}s total, {inference_ms/1000:.1f}s inference", "dim")
     log(f"Seed: {out_seed}", "dim")
@@ -216,7 +225,9 @@ def generate_video(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="AI video generation using LTX-2.3 (22B DiT model)",
+        description="AI video generation using LTX-2 (22B DiT model).\n"
+                    "The Modal app runs LTX-2.3 by default, or LTX-2.5 if it was\n"
+                    "deployed with LTX2_VERSION=2.5.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -248,8 +259,9 @@ Examples:
     # Style LoRA
     lora_group = parser.add_argument_group("Style LoRA")
     lora_group.add_argument("--lora", choices=list(LORA_PRESETS), default=None,
-                            help="Apply a style LoRA preset. First use after a LoRA change "
-                                 "incurs ~60s of pipeline reload on the server.")
+                            help="Apply a style LoRA preset. Presets were trained on LTX-2.3; "
+                                 "crt-terminal does not keep its look on an LTX2_VERSION=2.5 "
+                                 "deployment (see docs/ltx2.md).")
 
     # Quality
     quality_group = parser.add_argument_group("Quality")
@@ -311,7 +323,7 @@ Examples:
         num_frames = 121
 
     print()
-    log("LTX-2.3 Video Generation (22B DiT)", "info")
+    log("LTX-2 Video Generation (22B DiT)", "info")
     log("=" * 45, "dim")
 
     result_path = generate_video(

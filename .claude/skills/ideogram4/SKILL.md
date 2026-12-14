@@ -19,7 +19,7 @@ caption Ideogram 4 was trained on.
 > accepts a structured `json_prompt`, so everything this skill teaches applies directly — Claude
 > builds the caption, the tool posts it as `json_prompt`. Paid API plans include a **commercial
 > license**, which the self-hostable weights (non-commercial) do not — that's why we use the API.
-> Cost is ~$0.03/image (turbo) to ~$0.09/image (quality).
+> Cost is ~$0.03/image (turbo) to ~$0.10/image (quality).
 
 ## When to Use This Skill
 
@@ -58,20 +58,135 @@ Worked title-card / thumbnail / quote-card examples are in **`examples.md`**.
 
 ```bash
 # Hand-authored JSON caption (the recommended path for text/layout) — Claude writes caption.json
-python3 tools/ideogram4.py --json caption.json --output title.png
+uv run tools/ideogram4.py --json caption.json --output title.png
 
 # Caption from stdin (Claude can pipe it directly)
-cat caption.json | python3 tools/ideogram4.py --json - --output title.png
+cat caption.json | uv run tools/ideogram4.py --json - --output title.png
 
 # Plain prompt — Ideogram's server-side magic prompt expands it (weaker; prefer --json)
-python3 tools/ideogram4.py --prompt "Title card: 'AI ENGINEERING REVIEW' bold white on dark" --output title.png
+uv run tools/ideogram4.py --prompt "Title card: 'AI ENGINEERING REVIEW' bold white on dark" --output title.png
 
 # Inject brand hex colors into the caption's palette (JSON mode)
-python3 tools/ideogram4.py --json caption.json --brand digital-samba --output cta.png
+uv run tools/ideogram4.py --json caption.json --brand digital-samba --output cta.png
 
 # Quality tier + resolution
-python3 tools/ideogram4.py --json caption.json --speed QUALITY --resolution 2048x2048 --output slide.png
+uv run tools/ideogram4.py --json caption.json --speed QUALITY --resolution 2048x2048 --output slide.png
 ```
+
+## Ideogram 4.6 (opt-in)
+
+`--model 4.6` sends the same flags to Ideogram 4.6, the newest hosted model
+(`POST /v2/image/generate/ideogram-4-6`, the same fields as 4.5). Reach for it when:
+
+- **The text is small or fiddly** (a command line, a path, a version number). Run live on
+  2026-12-11, one caption with `$ uv run tools/modal_setup.py --all` in small monospace: 4.6
+  kept the slash in four renders of four at low, medium and 4K; Ideogram 4 kept it in one
+  of three and 4.5 in none of one, both writing `tools_modal_setup.py`. A small sample, so
+  still read every character of a render before using it.
+- **You need a size 4 and 4.5 do not have.** Any WIDTHxHEIGHT with both sides multiples of
+  32, at least 256px and at most 8192px, up to 4096x4096 pixels in total, aspect ratio at
+  most 6:1. Or `auto` (2K), `auto_2k`, `auto_4k`.
+- **You want drafts.** `--speed FLASH` is `very_low`: $0.008 an image, up to 2K. Use it to
+  judge layout and colour, not text: its render got the small text wrong.
+
+```bash
+uv run tools/ideogram4.py --model 4.6 --json caption.json --resolution 2560x1440 --output thumb.png
+uv run tools/ideogram4.py --model 4.6 --speed FLASH --json caption.json --output draft.png
+```
+
+| `--speed` | 4.6 `quality` | 1K or 2K | Over 2048x2048 (4K) |
+|-----------|---------------|----------|---------------------|
+| FLASH | `very_low` | $0.008 | not offered |
+| TURBO | `low` | $0.03 | $0.06 |
+| DEFAULT (the default) | `medium` | $0.06 | $0.12 |
+| QUALITY | `high` | $0.10 | $0.20 |
+
+(Ideogram's list prices for text-to-image, read 2026-12-11.) Ideogram 4 stays the default
+because 4.6 sizes are multiples of 32 too, so `/thumbnail` still gets its exact 1280x720
+from 4. For a thumbnail on 4.6, render `2560x1440` and scale it down.
+
+## Editing an image by instruction (`--edit`)
+
+`--edit IMAGE --prompt "instruction"` sends a picture and a sentence to Ideogram 4.6's
+Precise Edit and saves the same picture with that one thing changed, at its own size. It
+is hosted (no GPU to deploy) and the paid API carries the commercial licence. `image_edit.py`
+(Qwen, on your own GPU) is the other editor; use this one for text in an image, for a change
+that must leave the rest untouched, and when no endpoint is deployed.
+
+```bash
+uv run tools/ideogram4.py --edit thumb.png --prompt "Change the command so it reads exactly: \$ uv run tools/modal_setup.py --all. Keep everything else unchanged." --output fixed.png
+uv run tools/ideogram4.py --edit desk.png --prompt "Remove the plant and its pot completely. Continue the wooden desk and the window sill behind it." --output desk-2.png
+uv run tools/ideogram4.py --edit card.png --reference product.png --prompt "Replace the drawing with the product from image 2, at the same place and size. Keep all text unchanged." --output card-2.png
+uv run tools/ideogram4.py --edit room.png --mask mask.png --prompt "Change the sofa to deep green velvet." --output room-2.png
+```
+
+What it is for: repairing or changing text in a render, changing a colour, material or
+finish, removing an object, adding or changing one, swapping in a product or logo from a
+reference image, and a person's clothing or expression. Not for removing a background or
+extending the canvas (Ideogram has separate tools for those; here use `image_edit.py`).
+
+Writing the instruction (Ideogram's advice, and it held in the runs below):
+- Name the target and the change, then say what must stay the same.
+- For text, give the exact words, capitals and spacing.
+- For a removal, say what fills the space ("continue the desk and the window sill").
+- One change an edit. Check it, then edit the result for the next change.
+- A reference is "image 2" (the edited image is image 1), up to four, three with a mask.
+
+`--mask` is an image the size of the source: black where the edit may happen, white where
+the picture is kept. Without one the instruction applies to the whole image.
+
+| `--speed` | `quality` | Image up to 2048x2048 | Larger |
+|-----------|-----------|-----------------------|--------|
+| FLASH | `very_low` | $0.008 | $0.008, and it comes back at 2K |
+| TURBO | `low` | $0.03 | $0.06 |
+| DEFAULT (the default) | `medium` | $0.06 | $0.20 |
+| QUALITY | `high` (several candidates, the best returned; for small print) | $0.22 | $0.60 |
+
+Run live on 2026-12-11, six edits at medium, all did what was asked on the first try:
+a wrong character in small monospace text corrected, a tag removed and a drawing recoloured,
+a drawing replaced by the one in a reference image, a masked tag changed, and on a
+photograph a mug changed to red enamel and then a plant removed. The text fix and the
+masked edit changed no pixel outside the part they touched. The reference swap redrew the
+rest of the picture slightly (about 5% of pixels elsewhere moved by more than a shade), so
+after an edit with a reference, read the text again. Not tried: faces, 4K images, `high`.
+Review text, faces, colours and product details after every edit.
+
+## Ideogram 4.5 (opt-in)
+
+`--model 4.5` sends the same flags to Ideogram 4.5 on the v2 API
+(`POST /v2/image/generate/ideogram-4-5`, multipart like the v1 call). It has been run live:
+**JSON captions render near-perfect text; plain prompts add garbled filler text**, so always
+send a JSON caption to 4.5. Ideogram 4 stays the default because 4.5 sizes must be multiples
+of 32, which rules out exact YouTube 1280x720 (`/thumbnail` uses 4.0 for that).
+
+```bash
+uv run tools/ideogram4.py --model 4.5 --json caption.json --speed QUALITY --resolution 1440x2560 --output card.png
+```
+
+- **Prompt:** both modes go in 4.5's single `prompt` field. `--json` sends the caption as
+  compact JSON. 4.5 reads the Ideogram 4 caption format, and a valid caption skips
+  server-side magic prompt. `--prompt` text is expanded by magic prompt, as on v1.
+- **`--speed` maps to `quality`**: TURBO, DEFAULT and QUALITY at the same price as on
+  Ideogram 4, and FLASH, which has no Ideogram 4 price, to low (Ideogram's list prices,
+  checked 2026-10-12; 1K and 2K sizes cost the same):
+
+  | `--speed` | 4.5 `quality` | Per image |
+  |-----------|---------------|-----------|
+  | FLASH, TURBO | `low` | $0.03 |
+  | DEFAULT (the default) | `medium` | $0.06 |
+  | QUALITY | `high` | $0.10 |
+
+  4.5's `very_low` tier needs source images, so the tool never sends it. On `--model 4`,
+  FLASH is still sent as is, but Ideogram's docs say it currently returns HTTP 400.
+- **`--resolution` is sent as `size`:** `auto`, or WIDTHxHEIGHT with both sides multiples of
+  32 and at least 256px, at most 2048x2048 pixels in total, and an aspect ratio of at most
+  6:1. Omit it and Ideogram picks a size from the prompt. The tool checks these rules before
+  calling the API and exits 2 when a size breaks them. `1440x2560` (the 9:16 card size) and
+  `2048x2048` pass. Six Ideogram 4 presets don't, and the error suggests a replacement:
+  720x1280 (1440x2560), 1280x720 (2560x1440), 720x1440 (1440x2880), 1440x720 (2880x1440),
+  1296x3168 (1280x3072), 3168x1296 (3072x1280). Without source images Ideogram also needs
+  one of its supported 1K/2K presets, a list it doesn't publish, so a size that passes the
+  checks can still get an HTTP 400.
 
 ## Key Files
 

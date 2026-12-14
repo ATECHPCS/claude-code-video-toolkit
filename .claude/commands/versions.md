@@ -20,6 +20,34 @@ On invocation, perform checks and present results:
 
 ### Step 2: Run Checks
 
+#### Toolkit-wide staleness (always)
+
+```bash
+uv run scripts/check_versions.py          # table; add --json when scripting
+```
+
+This is the source of truth for everything below the project-level check. It reports every
+Remotion pin under `templates/`, `examples/`, `showcase/`, `tests/` against the latest npm
+release (patches behind, age of the pin), flags caret ranges and projects whose pins disagree,
+checks `uv.lock` against `pyproject.toml` plus outdated *direct* Python deps, and compares the
+registry version with the latest GitHub release. Staleness alone is informational — bumps are
+deliberate (see "Bump policy" below). Caret ranges and internal mismatches are defects.
+
+It also checks that every pinned project is listed in `.github/dependabot.yml`. A project
+missing there is skipped by the monthly grouped bump and drifts behind. When you add a new
+Remotion template or example, add its directory to `dependabot.yml` in the same PR. CI runs
+`check_versions.py --offline --remotion-only --strict` and fails on a gap.
+
+#### Optional components (always, quiet when absent)
+
+```bash
+uv run tools/blender_render.py doctor --no-bench
+```
+
+Blender is the one optional component with a version floor (4.2). If it's installed, add a line to the Toolkit
+block: the version found and whether it meets the floor (the toolkit is made on 5.3). If it isn't installed, leave
+the line out: it is not a defect and nothing else needs it.
+
 #### Project Dependency Check (if in project)
 
 ```bash
@@ -36,9 +64,16 @@ Parse output for:
 ```
 1. Read current version from _internal/toolkit-registry.json
 2. Fetch latest from GitHub API:
-   https://api.github.com/repos/digitalsamba/claude-code-video-toolkit/releases/latest
+   https://api.github.com/repos/digitalsamba/agent-video-toolkit/releases/latest
 3. Compare versions
 ```
+
+#### Bump policy
+
+Templates pin exact Remotion versions for reproducibility (people clone at a tag). Being
+N patches behind is expected. Bump on a driver — a needed feature/fix, starting a new project,
+or a quarterly check — one template at a time, `sprint-review-v2` first, and only with the
+render-baseline check green (`scripts/render-baseline.mjs`, see `tests/render-baseline/`).
 
 ### Step 3: Present Results
 
@@ -52,10 +87,13 @@ Version Check
 
 ## Toolkit
 
-  Current: v0.3.0
-  Latest:  v0.3.0
+  Remotion pins: 4.0.425 across 9 projects (92 patches behind latest 4.0.518, pinned 188d ago)
+  Python: uv.lock in sync, 2 direct deps outdated (elevenlabs, boto3)
+  Blender: 5.3.0 (optional; needs 4.2 or later)
+  Current: v0.18.0
+  Latest:  v0.18.0
 
-Everything up to date.
+Everything consistent. Remotion is behind by policy — run a bump when there's a driver.
 ```
 
 **Issues Found:**
@@ -179,6 +217,59 @@ Restart Claude Code to load new skills and commands.
 
 ---
 
+## Bump Toolkit Flow (`/versions --bump-toolkit [version]`)
+
+Maintainer mode: move every pinned Remotion project to one version, with the render-baseline
+A/B as the gate. Only run on a clean tree on a branch.
+
+### Step 1: Pick the target
+
+```bash
+uv run scripts/check_versions.py --json      # → remotion.latest, current pins
+```
+
+Default to `remotion.latest` unless the user named a version. Confirm:
+
+```
+Bump Remotion 4.0.425 → 4.0.518 across 10 projects (templates, examples, showcase, tests)?
+Runs: rewrite pins → refresh lockfiles → smoke-render frame 0 → render-baseline A/B.
+```
+
+### Step 2: Run the bump
+
+```bash
+git checkout -b deps/remotion-4.0.518
+uv run scripts/bump_remotion.py 4.0.518 --smoke --summary /tmp/bump-summary.md
+```
+
+The script rewrites `remotion` / `@remotion/*` pins (exact), refreshes each lockfile, smoke-renders
+frame 0 of each Remotion project's first composition, runs `scripts/render-baseline.mjs ab`, and
+prints a markdown summary. Non-zero exit = something failed; read the table before going on.
+For a cautious first pass use `--only templates/sprint-review-v2` (the test-bed template).
+
+### Step 3: Review and open the PR
+
+```bash
+git diff --stat
+git add -A && git commit -m "DEPS: bump Remotion 4.0.425 → 4.0.518 across templates, examples, showcase, tests"
+gh pr create --title "DEPS: bump Remotion 4.0.425 → 4.0.518" --body-file /tmp/bump-summary.md
+```
+
+CI (`render-baseline.yml`) re-runs the A/B on Linux and comments the per-frame table. Any
+differing frame fails the check by design — open the artifacts, look at the diff images, and
+either accept (comment why on the PR) or hold the bump.
+
+### Step 4: After merge
+
+- Note the new pin in `_internal/CHANGELOG.md`.
+- If frames differed and were accepted, record what changed and why in the PR — that is the
+  calibration data for eventually relaxing the `--threshold`.
+
+Dependabot (`.github/dependabot.yml`) opens the same kind of PR monthly for the `remotion`
+group; it goes through the identical CI gate, so reviewing it is Step 3 without Step 2.
+
+---
+
 ## Automatic Checks
 
 Consider running version check automatically:
@@ -199,6 +290,7 @@ These are suggestions for future enhancement.
 | Remotion | `node_modules/*/package.json` via `npx remotion versions` |
 | Latest toolkit | GitHub Releases API |
 | Latest Remotion | npm registry or `npx remotion upgrade --check` |
+| Blender (optional) | `uv run tools/blender_render.py doctor --no-bench` |
 
 ---
 

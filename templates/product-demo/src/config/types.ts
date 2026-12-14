@@ -15,6 +15,8 @@ export type {
   ThemeTypography,
 } from '../../../../lib/theme';
 
+import type { CaptionsConfig } from '../../../../lib/components';
+
 // Product Demo Configuration
 export interface ProductInfo {
   name: string;
@@ -29,6 +31,11 @@ export interface ProductInfo {
 export interface SceneConfig {
   type: 'title' | 'problem' | 'solution' | 'demo' | 'feature' | 'stats' | 'cta';
   durationSeconds: number;
+  /**
+   * This scene's narration, relative to public/audio/ (e.g. 'scenes/01-title.mp3'). It starts with the scene, and
+   * `sync_timing.py --apply` sets `durationSeconds` from its length. Use it instead of one `voiceoverFile`.
+   */
+  audioFile?: string;
   // Scene-specific content
   content: TitleContent | ProblemContent | SolutionContent | DemoContent | FeatureContent | StatsContent | CTAContent;
 }
@@ -90,8 +97,11 @@ export interface CTAContent {
 }
 
 export interface AudioConfig {
+  /** One narration file for the whole video. Ignored when any scene has an `audioFile` that exists. */
   voiceoverFile?: string;
   voiceoverStartFrame?: number;
+  /** Frames of quiet before a scene's own `audioFile` starts (default 12) */
+  sceneLeadFrames?: number;
   backgroundMusicFile?: string;
   backgroundMusicVolume?: number;
 }
@@ -109,6 +119,8 @@ export interface ProductDemoConfig {
   scenes: SceneConfig[];
   audio?: AudioConfig;
   narrator?: NarratorConfig;
+  /** Burned captions from <audio>.captions.json files (uv run tools/captions.py). Shown when the JSON exists. */
+  captions?: CaptionsConfig;
 }
 
 export interface VideoConfig {

@@ -1,30 +1,40 @@
 {
-  "name": "claude-code-video-toolkit",
-  "version": "0.17.0",
-  "description": "AI-native video production workspace for Claude Code",
-  "repository": "https://github.com/digitalsamba/claude-code-video-toolkit",
+  "name": "agent-video-toolkit",
+  "version": "0.32.0",
+  "description": "AI-native video production workspace for Claude Code, Codex, OpenCode and unattended agents",
+  "repository": "https://github.com/digitalsamba/agent-video-toolkit",
   "skills": {
     "remotion-official": {
       "path": ".claude/skills/remotion-official/",
-      "description": "Official Remotion framework knowledge (synced from remotion-dev/skills)",
+      "description": "Official Remotion framework knowledge (synced weekly from remotion-dev/skills `skills/remotion-best-practices/` — router skill embedding markup, maps, captions, render, saas, studio, docs, upgrade sub-skills)",
       "status": "stable",
       "upstream": "https://github.com/remotion-dev/skills",
       "created": "2026-02-19",
-      "updated": "2026-02-19"
+      "updated": "2026-12-07",
+      "upstreamPath": "skills/remotion-best-practices",
+      "upstreamVersion": "4.0.549"
     },
     "remotion": {
       "path": ".claude/skills/remotion/",
-      "description": "Toolkit-specific Remotion patterns — custom transitions, shared components, conventions",
+      "description": "Toolkit-specific Remotion patterns — custom transitions, shared components, conventions, motion craft",
       "status": "stable",
       "created": "2025-12-04",
-      "updated": "2026-02-19"
+      "updated": "2026-10-28"
+    },
+    "video-design": {
+      "path": ".claude/skills/video-design/",
+      "description": "Visual design for videos: colour fields by act (two or three, ordered by lightness), one data accent, five type steps, two-line titles, chart and layout rules; a design.md handoff any design source can fill; a contact-sheet critique with a weighted score and caps",
+      "status": "beta",
+      "note": "Takes direction from the project's design source (designSources) or the brand alone. Parts adapted from taste-skill (MIT).",
+      "created": "2026-11-04",
+      "updated": "2026-11-04"
     },
     "elevenlabs": {
       "path": ".claude/skills/elevenlabs/",
       "description": "ElevenLabs audio - TTS, voice cloning, music, SFX",
       "status": "stable",
       "created": "2025-12-04",
-      "updated": "2025-12-04"
+      "updated": "2026-10-12"
     },
     "ffmpeg": {
       "path": ".claude/skills/ffmpeg/",
@@ -40,21 +50,14 @@
       "created": "2025-12-08",
       "updated": "2025-12-10"
     },
-    "frontend-design": {
-      "path": ".claude/skills/frontend-design/",
-      "description": "Visual design refinement for distinctive, production-grade aesthetics",
-      "status": "stable",
-      "created": "2025-12-10",
-      "updated": "2025-12-13"
-    },
     "qwen-edit": {
       "path": ".claude/skills/qwen-edit/",
-      "description": "AI image editing prompting patterns and best practices for Qwen-Image-Edit",
+      "description": "AI image editing prompting patterns and best practices for Qwen-Image (Edit-2511 by default, 2.1 as a non-commercial Modal opt-in)",
       "status": "stable",
       "category": "image-editing",
-      "backend": "qwen-image-edit-2511",
+      "backend": "qwen-image-edit-2511 (default) / qwen-image-2.1 (modal opt-in)",
       "created": "2026-01-03",
-      "updated": "2026-01-05"
+      "updated": "2026-10-12"
     },
     "runpod": {
       "path": ".claude/skills/runpod/",
@@ -68,14 +71,14 @@
       "description": "AI music generation — prompt engineering, scene presets, lyrics formatting, video production integration",
       "status": "beta",
       "created": "2026-03-22",
-      "updated": "2026-03-22"
+      "updated": "2026-10-12"
     },
     "ltx2": {
       "path": ".claude/skills/ltx2/",
-      "description": "AI video generation — prompting guide, parameters, video production use cases (b-roll, animated slides, portraits)",
+      "description": "AI video generation — prompting guide, parameters, video production use cases (b-roll, animated slides, portraits); LTX-2.5 as a deploy-time opt-in",
       "status": "beta",
       "created": "2026-03-25",
-      "updated": "2026-04-08"
+      "updated": "2026-10-12"
     },
     "moviepy": {
       "path": ".claude/skills/moviepy/",
@@ -90,9 +93,71 @@
       "status": "beta",
       "category": "image-generation",
       "backend": "ideogram-4 hosted v4 API (json_prompt)",
-      "note": "Skill teaches the JSON caption format; Claude is the magic-prompt expander. Tool: tools/ideogram4.py. Hosted paid API (commercial license, ~$0.03–0.09/img); not self-hosted. Needs IDEOGRAM_API_KEY.",
+      "note": "Skill teaches the JSON caption format; Claude is the magic-prompt expander. Tool: tools/ideogram4.py. Hosted paid API (commercial license, ~$0.03–0.10/img); not self-hosted. Needs IDEOGRAM_API_KEY. Ideogram 4.5 is an opt-in (--model 4.5, v2 API) that reads the same captions; run live, near-perfect with JSON captions, garbled filler text with plain prompts.",
       "created": "2026-06-08",
-      "updated": "2026-06-08"
+      "updated": "2026-10-12"
+    },
+    "synthetic-ui-demo": {
+      "path": ".claude/skills/synthetic-ui-demo/",
+      "description": "Product demo and release-notes videos with no screen recording: rebuild the app's screens as static React from its source, drive them with a scripted cursor and camera (Stage + Cursor)",
+      "status": "beta",
+      "note": "Reference builds: examples/ds-free-schedule-demo (one flow) and examples/ds-release-649 (a whole release). Product screen kits stay in the project, not lib.",
+      "created": "2026-10-21",
+      "updated": "2026-10-21"
+    },
+    "parody-short": {
+      "path": ".claude/skills/parody-short/",
+      "description": "Comedy shorts about a group's own life (a team, club, class or family) or a shared topic, in a borrowed genre, starring the group's animated photos or an invented cast: mining the group's context for in-jokes, mapping genre beats onto the event, costume (image_edit) then animate and extend (LTX, ltx_extend.py) the cast, sound placed with sync_check.py, vertical cuts and brand editions, and the affection and privacy rules",
+      "status": "beta",
+      "note": "Learned on three internal videos starring real colleagues (an 80s action-show release intro, a Halloween creature feature, a Dickens Christmas ad) and two public shorts with an invented cast (a horror trailer, a wildlife documentary), 2026-11",
+      "created": "2026-11-07",
+      "updated": "2026-11-07"
+    },
+    "video-toolkit": {
+      "path": "skills/video-toolkit/",
+      "description": "Agent-facing skill for any runtime (OpenClaw, Codex, Hermes, a run_tool loop, MCP clients): a routes table first (which template, skill and example fits what the user asks, and whether it runs as a job or is a build; video_job.py catalog lists them from this registry), then the estimate -> submit -> poll status -> result flow of tools/video_job.py first, then the individual tools with current defaults (SoulX, Ideogram for text, qc.py before delivery, --max-wpm)",
+      "status": "beta",
+      "audience": "agents other than Claude Code; keeps the metadata.openclaw frontmatter so OpenClaw loads it",
+      "note": "Was skills/openclaw-video-toolkit (OpenClaw-only paths and yieldMs polling) until 2026-10-31",
+      "created": "2026-04-14",
+      "updated": "2026-11-06"
+    },
+    "youtube-stats": {
+      "path": ".claude/skills/youtube-stats/",
+      "description": "Reading how published videos do (youtube_stats.py): what each metric means for a Short vs a long video, the Analytics scope step, and what has worked on Shorts so far, kept as findings rather than numbers",
+      "status": "beta",
+      "created": "2026-11-08",
+      "updated": "2026-11-08"
+    },
+    "blender": {
+      "path": ".claude/skills/blender/",
+      "description": "3D scenes, character acting and product shots from a shot spec, as a film, as clips for any build, or as elements of a Remotion video: spec format, the cast schema (build, face, hair, clothes, accessories including a santa_hat sized from the head, seed, a character file per kit), sets (desk_room, desk, lecture_hall with an optional dressed hall of rows, windows and lights, fireside (experimental: a small room with a board on a stand, a hearth, a door in the side wall and an armchair, a warm or brand palette, a christmas dressing with a tree whose lights come on string by string, a dark start that kindles from black, a real fire from a looping clip, the presenter coming in at the door or seated from the start), kitchen with a mug carried by its handle, picked up and drunk from, a lid opened by hand and Claude the CRT, living_room with a sofa, pub with a pint held, let go of and drunk from, a phone held up for a video call with a camera that looks back from it, a finger wag, studio with phone, card and model props), shot types and camera moves (a move from one framing to another, keyed to a walk), acting verbs, narration cues, the check/contact-sheet loop, BlenderClip compositing, brief-to-beats shot grammar, Blender Python vs MCP, Blender 5 gotchas",
+      "status": "beta",
+      "created": "2026-11-11"
+    }
+  },
+  "designSources": {
+    "_note": "Plug in your own design skill, or use ours. Design skills give video-design its direction; they're installed by the user from their own repos, never copied into the toolkit. 'ours' is the toolkit's own: video-design's act palettes and rules with the project's brand, nothing to install. /design and /scene-review offer the installed ones plus ours; the project's choice is project.json design.source. List one by opening an issue (see .claude/skills/video-design/sources.md).",
+    "ours": {
+      "skill": "video-design",
+      "recommended": false,
+      "default": true,
+      "description": "The toolkit's own: video-design's act palettes (brand + bone + black, graphite, paper, loud two-act) and rules with the project's brand; nothing to install"
+    },
+    "taste-skill": {
+      "skill": "taste-skill:design-taste-frontend",
+      "recommended": true,
+      "description": "Dealt directions and palettes from 247 studied sites, measured house rules, a juror's critique with caps",
+      "license": "MIT",
+      "repo": "https://github.com/Leonxlnx/taste-skill",
+      "install": "/plugin marketplace add Leonxlnx/taste-skill && /plugin install taste-skill@taste-skill"
+    },
+    "frontend-design": {
+      "skill": "frontend-design",
+      "recommended": false,
+      "description": "Anthropic's general visual direction for interfaces; written for web pages, so its effects (gradient meshes, glows) are turned down for video",
+      "repo": "https://github.com/anthropics/skills",
+      "install": "See the anthropics/skills README"
     }
   },
   "commands": {
@@ -133,17 +198,17 @@
     },
     "generate-voiceover": {
       "path": ".claude/commands/generate-voiceover.md",
-      "description": "Generate TTS voiceover using ElevenLabs or Qwen3-TTS",
+      "description": "Generate TTS voiceover using ElevenLabs or Qwen3-TTS, with optional burned captions",
       "status": "stable",
       "created": "2025-12-08",
-      "updated": "2026-02-19"
+      "updated": "2026-10-12"
     },
     "contribute": {
       "path": ".claude/commands/contribute.md",
-      "description": "Share improvements - issues, PRs, skills, templates",
+      "description": "Share improvements - issues, PRs, skills, templates, and videos you made",
       "status": "stable",
       "created": "2025-12-10",
-      "updated": "2025-12-10"
+      "updated": "2026-11-12"
     },
     "scene-review": {
       "path": ".claude/commands/scene-review.md",
@@ -154,10 +219,10 @@
     },
     "design": {
       "path": ".claude/commands/design.md",
-      "description": "Focused design refinement session for a scene",
+      "description": "Set a video's design direction (design.md) from a design source, refine a scene, or critique the render",
       "status": "stable",
       "created": "2025-12-10",
-      "updated": "2025-12-13"
+      "updated": "2026-11-05"
     },
     "versions": {
       "path": ".claude/commands/versions.md",
@@ -185,40 +250,55 @@
       "description": "First-time toolkit setup - cloud GPU, file transfer, voice, and prerequisites",
       "status": "beta",
       "created": "2026-03-23",
-      "updated": "2026-03-23"
+      "updated": "2026-10-12"
+    },
+    "thumbnail": {
+      "path": ".claude/commands/thumbnail.md",
+      "description": "Generate a 1280x720 YouTube thumbnail for a project - hook phrase + brand colours as an Ideogram 4 JSON caption, text checked, written to out/thumbnail.png for /publish",
+      "status": "beta",
+      "created": "2026-10-12",
+      "updated": "2026-10-12"
     },
     "publish": {
       "path": ".claude/commands/publish.md",
-      "description": "Publish a finished video to YouTube - auto-fills metadata from project.json, then uploads",
+      "description": "Publish a finished video to YouTube - auto-fills metadata and thumbnail (from /thumbnail) from project.json, then uploads; Shorts via tools/cutdown.py first",
       "status": "beta",
       "created": "2026-06-09",
-      "updated": "2026-06-09"
+      "updated": "2026-10-12"
     }
   },
   "tools": {
     "voiceover": {
       "path": "tools/voiceover.py",
-      "description": "Generate TTS voiceovers using ElevenLabs or Qwen3-TTS",
-      "usage": "python tools/voiceover.py --script SCRIPT.md --output out.mp3",
+      "description": "Generate TTS voiceovers using ElevenLabs, Qwen3-TTS, or 60db",
+      "usage": "uv run tools/voiceover.py --script SCRIPT.md --output out.mp3",
+      "options": {
+        "provider": "TTS provider: elevenlabs (default), qwen3, 60db",
+        "transport": "60db API transport: synthesize (default), stream, websocket",
+        "no-enhance": "Disable 60db audio enhancement (on by default)",
+        "stability": "Voice stability 0-1 (unified scale; auto-converted to 0-100 for 60db)",
+        "similarity": "Similarity 0-1 (unified scale; auto-converted to 0-100 for 60db)",
+        "model": "ElevenLabs: eleven_multilingual_v2 (default), eleven_flash_v2_5, eleven_v3, eleven_v4 (Text to Dialogue API; stability+similarity only, chunked >2,000 chars). Deprecated eleven_turbo_v2_5 is accepted with a warning and sent as eleven_flash_v2_5",
+        "pacingQC": "results include wpm + pacing label (fast/slow/ok); --max-wpm clamps fast takes with pitch-preserving atempo (floor 0.85x, --min-tempo lowers it to 0.7x)"
+      },
       "status": "stable",
       "created": "2025-12-08",
-      "updated": "2026-06-09",
-      "options": {
-        "pacingQC": "results include wpm + pacing label (fast/slow/ok); --max-wpm clamps fast takes with pitch-preserving atempo (floor 0.85x)"
-      }
+      "updated": "2026-10-21",
+      "category": "audio-generation"
     },
     "music": {
       "path": "tools/music.py",
       "description": "Generate background music using ElevenLabs",
-      "usage": "python tools/music.py --prompt 'description' --duration 120 --output music.mp3",
+      "usage": "uv run tools/music.py --prompt 'description' --duration 120 --output music.mp3",
       "status": "stable",
       "created": "2025-12-08",
-      "updated": "2025-12-08"
+      "updated": "2025-12-08",
+      "category": "audio-generation"
     },
     "music_gen": {
       "path": "tools/music_gen.py",
-      "description": "AI music generation using ACE-Step 1.5 (text-to-music, cover, stem extraction, repainting, continuation)",
-      "usage": "python tools/music_gen.py --prompt 'Upbeat tech' --duration 60 --bpm 128 --output music.mp3",
+      "description": "AI music generation using ACE-Step 1.5 (text-to-music, cover, stem extraction). Modal: XL Turbo 4B (acestep-v15-xl-turbo, ACE-Step-1.5 v0.1.8); RunPod: 2B turbo",
+      "usage": "uv run tools/music_gen.py --prompt 'Upbeat tech' --duration 60 --bpm 128 --output music.mp3",
       "status": "stable",
       "options": {
         "prompt": "Music description",
@@ -229,18 +309,10 @@
         "time-sig": "Time signature (2, 3, 4, 6)",
         "preset": "Scene preset (corporate-bg, upbeat-tech, ambient, dramatic, tension, hopeful, cta, lofi)",
         "brand": "Brand name for style hints",
-        "cloud": "Cloud provider: acemusic (default), modal, runpod",
-        "thinking": "Enable 5Hz LM thinking mode (default for acemusic)",
-        "no-thinking": "Disable thinking mode (faster)",
-        "variations": "Generate N variations (1-8, acemusic only)",
+        "cloud": "Cloud provider: modal (default when its endpoint is set), runpod",
+        "variations": "Generate N takes (1-8), saved as <output>_1 to <output>_N",
         "cover": "Cover/style transfer mode (requires --reference)",
-        "repaint": "Repaint mode: regenerate a time segment (acemusic only)",
-        "repaint-start": "Repaint start time in seconds",
-        "repaint-end": "Repaint end time in seconds",
-        "continuation": "Continue from existing audio (acemusic only)",
         "extract": "Stem extraction (vocals, drums, bass, guitar, piano, other)",
-        "guidance-scale": "Prompt adherence (1.0-15.0)",
-        "infer-method": "Inference method: ode (deterministic) or sde (stochastic)",
         "format": "Audio format: mp3, wav, flac",
         "steps": "Inference steps (default: 8 for turbo)"
       },
@@ -255,45 +327,70 @@
         "lofi"
       ],
       "envVars": [
-        "ACEMUSIC_API_KEY",
         "RUNPOD_API_KEY",
         "RUNPOD_ACESTEP_ENDPOINT_ID",
         "MODAL_MUSIC_GEN_ENDPOINT_URL"
       ],
       "created": "2026-03-22",
-      "updated": "2026-04-03"
+      "updated": "2026-10-12",
+      "category": "audio-generation"
     },
     "sfx": {
       "path": "tools/sfx.py",
       "description": "Generate sound effects using ElevenLabs",
-      "usage": "python tools/sfx.py --preset whoosh --output sfx.mp3",
+      "usage": "uv run tools/sfx.py --preset whoosh --output sfx.mp3",
       "status": "stable",
       "created": "2025-12-08",
-      "updated": "2025-12-08"
+      "updated": "2026-10-21",
+      "category": "audio-generation"
+    },
+    "sfx_search": {
+      "path": "tools/sfx_search.py",
+      "description": "Find and download Creative Commons sound effects via the Openverse API (Freesound, no key needed)",
+      "usage": "uv run tools/sfx_search.py --query whoosh --output sfx.mp3",
+      "status": "beta",
+      "created": "2026-11-06",
+      "updated": "2026-11-06",
+      "category": "utility"
     },
     "redub": {
       "path": "tools/redub.py",
       "description": "Redub video with different voice (extract audio, transcribe, TTS, replace)",
-      "usage": "python tools/redub.py --input video.mp4 --voice-id VOICE_ID --output dubbed.mp4",
+      "usage": "uv run tools/redub.py --input video.mp4 --voice-id VOICE_ID --output dubbed.mp4",
       "status": "beta",
+      "options": {
+        "stt-model": "scribe_v2 (default). Deprecated ids are accepted with a warning: scribe_v1 (sent as is), scribe_v1_experimental (sent as scribe_v2)",
+        "model": "eleven_multilingual_v2 (default), eleven_flash_v2_5, eleven_v3, eleven_v4 (also on --sync, with stability+similarity). Deprecated eleven_turbo_v2_5 is accepted with a warning and sent as eleven_flash_v2_5"
+      },
       "created": "2025-12-28",
-      "updated": "2025-12-28"
+      "updated": "2026-10-12",
+      "category": "utility"
     },
     "addmusic": {
       "path": "tools/addmusic.py",
-      "description": "Add background music to video (generate via ElevenLabs or use existing file)",
-      "usage": "python tools/addmusic.py --input video.mp4 --prompt 'Subtle corporate' --output output.mp4",
+      "description": "Add or generate background music, optionally duck it under speech and place timed sound effects with --events",
+      "usage": "uv run tools/addmusic.py -i video.mp4 -m music.wav --duck [--events effects.json] -o mixed.mp4",
       "status": "beta",
       "created": "2025-12-28",
-      "updated": "2025-12-28"
+      "updated": "2026-11-07",
+      "options": {
+        "duck": "Lower music during speech; --speech supplies isolated narration",
+        "events": "JSON array of {path, atSeconds, gain}, relative paths from the JSON file",
+        "dry-run": "Validate without writes or paid generation",
+        "duck-threshold": "Sidechain threshold, default .03",
+        "duck-ratio": "Compression ratio, default 8",
+        "duck-attack": "Milliseconds, default 20",
+        "duck-release": "Milliseconds, default 400"
+      },
+      "category": "utility"
     },
     "dewatermark": {
       "path": "tools/dewatermark.py",
       "description": "Remove watermarks using AI inpainting (ProPainter) - supports local and RunPod cloud",
-      "usage": "python tools/dewatermark.py --input video.mp4 --preset sora --output clean.mp4 --runpod",
+      "usage": "uv run tools/dewatermark.py --input video.mp4 --preset sora --output clean.mp4 --runpod",
       "status": "beta",
       "optional": true,
-      "requires": "RunPod account OR local NVIDIA GPU + ProPainter (~2GB)",
+      "requires": "Modal or RunPod account, OR local NVIDIA GPU + ProPainter (~2GB)",
       "presets": [
         "notebooklm",
         "tiktok",
@@ -303,12 +400,13 @@
         "stock-center"
       ],
       "created": "2025-12-29",
-      "updated": "2025-12-30"
+      "updated": "2026-10-12",
+      "category": "video-processing"
     },
     "locate_watermark": {
       "path": "tools/locate_watermark.py",
       "description": "Helper tool to identify watermark coordinates using grid overlay and verification",
-      "usage": "python tools/locate_watermark.py --input video.mp4 --grid --output-dir ./review/",
+      "usage": "uv run tools/locate_watermark.py --input video.mp4 --grid --output-dir ./review/",
       "status": "beta",
       "requires": "ImageMagick (brew install imagemagick)",
       "presets": [
@@ -320,32 +418,86 @@
         "stock-center"
       ],
       "created": "2025-12-29",
-      "updated": "2025-12-30"
+      "updated": "2025-12-30",
+      "category": "utility"
     },
     "verify_setup": {
       "path": "tools/verify_setup.py",
-      "description": "Verify toolkit setup - check prerequisites, cloud GPU, R2, and voice configuration",
-      "usage": "python tools/verify_setup.py [--test] [--json]",
+      "description": "Verify toolkit setup - check prerequisites, optional components (Blender), cloud GPU, R2, and voice configuration",
+      "usage": "uv run tools/verify_setup.py [--test] [--json]",
       "status": "beta",
       "created": "2026-03-23",
-      "updated": "2026-03-23"
+      "updated": "2026-10-12",
+      "category": "setup"
+    },
+    "modal_setup": {
+      "path": "tools/modal_setup.py",
+      "description": "Deploy the Modal apps and write their endpoint URLs into .env (URLs read from Modal's API); --list shows deploy/.env status, --sync-env fixes .env without deploying, --hf-secret / HF_SECRET_NAME picks the Hugging Face secret for gated apps",
+      "usage": "uv run tools/modal_setup.py --all",
+      "status": "beta",
+      "requires": "uv sync --extra modal, authenticated Modal CLI",
+      "created": "2026-10-12",
+      "updated": "2026-10-12",
+      "category": "setup"
     },
     "notebooklm_brand": {
       "path": "tools/notebooklm_brand.py",
       "description": "Post-process NotebookLM videos with custom branding (trim outro, add logo/URL)",
-      "usage": "python tools/notebooklm_brand.py --input video.mp4 --logo logo.png --url 'mysite.com' --output branded.mp4",
+      "usage": "uv run tools/notebooklm_brand.py --input video.mp4 --logo logo.png --url 'mysite.com' --output branded.mp4",
       "status": "beta",
       "created": "2025-12-29",
-      "updated": "2025-12-29"
+      "updated": "2025-12-29",
+      "category": "utility"
+    },
+    "cutdown": {
+      "path": "tools/cutdown.py",
+      "description": "Social cut-downs to 9:16 / 1:1 / 4:5, optional highlight segments, subject tracking, a corner logo and burned-in subtitles; FFmpeg for all modes, optional vision extra for --mode track",
+      "usage": "uv run tools/cutdown.py --input input.mp4 --platform shorts [--mode blur|crop|pad|track] [--segment START-END[@FOCUS[,FOCUS...]] ...]",
+      "status": "beta",
+      "category": "utility",
+      "requires": "ffmpeg",
+      "options": {
+        "format": [
+          "9:16",
+          "1:1",
+          "4:5"
+        ],
+        "platform": "shorts, reels (9:16, 3 min), tiktok (9:16, 10 min), square (1:1), feed (4:5) - sets the default format and warns past the short-form limit",
+        "mode": "blur (fit over a blurred copy, default), crop (fill, cut the sides; --focus 0-1), pad (fit over --pad-color or --brand bgDark); track follows a single face or --box subject, holding position on loss (uv sync --extra vision)",
+        "segments": "--start/--end for one range, repeated --segment for a highlight reel joined with click-free audio fades; @FOCUS sets crop focus per segment, and several values (@0.57,0.7,0.4) move the crop through them across the segment (crop, blur and pad)",
+        "extras": [
+          "--zoom",
+          "--overlay",
+          "--output-dir",
+          "--dry-run",
+          "--json"
+        ],
+        "box": "track mode: x,y,width,height in source pixels at each segment start; automatic single-face detection by default",
+        "track-smoothing": "Smoothing factor .001-1, default .2",
+        "max-pan-speed": "Maximum source pixels per second, default 600",
+        "logo": "PNG with transparency set in one corner of every output, laid on last, over --overlay as well: --logo-corner (top-right by default), --logo-height and --logo-inset in output pixels, --logo-fade; --logo-window START-END, repeatable, limits it to part of the finished cut-down rather than the source",
+        "subtitles": "SRT or VTT of the source video burned in, each line on a rounded plate (Pillow, no subtitles or ass filter needed); cue times are the source's and follow the cuts; --subtitle-size (48 output pixels), --subtitle-bottom, --subtitle-font, --subtitle-color, --subtitle-plate"
+      },
+      "created": "2026-10-12",
+      "updated": "2026-12-11"
+    },
+    "highlights": {
+      "path": "tools/highlights.py",
+      "description": "Select complete transcript sentences, keep the last repeated take, shorten pauses and render highlights; emit cutdown --segment arguments on the source timeline",
+      "usage": "uv run tools/highlights.py --video input.mp4 --transcript words.json --output highlights.mp4 [--seconds 45] [--keep first|last] [--dry-run]",
+      "status": "beta",
+      "created": "2026-10-31",
+      "category": "utility",
+      "updated": "2026-11-07"
     },
     "image_edit": {
       "path": "tools/image_edit.py",
-      "description": "AI image editing using Qwen-Image-Edit - style transfer, backgrounds, prompts",
-      "usage": "python tools/image_edit.py --input photo.jpg --prompt 'Add sunglasses' --output edited.png",
+      "description": "AI image editing using Qwen-Image (Edit-2511 by default, Apache-2.0; 2.1 as a non-commercial Modal opt-in) - style transfer, backgrounds, prompts",
+      "usage": "uv run tools/image_edit.py --input photo.jpg --prompt 'Add sunglasses' --output edited.png",
       "status": "stable",
       "category": "image-editing",
-      "backend": "qwen-image-edit-2511",
-      "requires": "RunPod account",
+      "backend": "qwen-image-edit-2511 (default) / qwen-image-2.1 (IMAGE_EDIT_MODEL=qwen-image-2.1 at Modal deploy time)",
+      "requires": "Modal or RunPod account",
       "presets": {
         "background": [
           "office",
@@ -385,16 +537,16 @@
       ],
       "estimatedCost": "$0.01-0.02 per image",
       "created": "2026-01-01",
-      "updated": "2026-01-05"
+      "updated": "2026-10-12"
     },
     "upscale": {
       "path": "tools/upscale.py",
       "description": "AI image upscaling using RealESRGAN - 2x/4x with optional face enhancement",
-      "usage": "python tools/upscale.py --input photo.jpg --output photo_4x.png --runpod",
+      "usage": "uv run tools/upscale.py --input photo.jpg --output photo_4x.png --runpod",
       "status": "stable",
       "category": "image-editing",
       "backend": "realesrgan",
-      "requires": "RunPod account",
+      "requires": "Modal or RunPod account",
       "options": {
         "scale": [
           2,
@@ -418,16 +570,16 @@
       ],
       "estimatedCost": "$0.01-0.05 per image",
       "created": "2026-01-04",
-      "updated": "2026-01-05"
+      "updated": "2026-10-12"
     },
     "sadtalker": {
       "path": "tools/sadtalker.py",
       "description": "Generate talking head videos from portrait image + audio using SadTalker",
-      "usage": "python tools/sadtalker.py --image portrait.png --audio voiceover.mp3 --preprocess full --output talking.mp4",
+      "usage": "uv run tools/sadtalker.py --image portrait.png --audio voiceover.mp3 --preprocess full --output talking.mp4",
       "status": "beta",
       "category": "video-generation",
       "backend": "sadtalker",
-      "requires": "RunPod account",
+      "requires": "Modal or RunPod account",
       "options": {
         "presets": [
           "default",
@@ -455,16 +607,41 @@
       "estimatedCost": "$0.02-0.15 per video (depends on audio length)",
       "documentation": "docs/sadtalker.md",
       "created": "2026-01-11",
-      "updated": "2026-01-12"
+      "updated": "2026-10-12"
+    },
+    "soulx": {
+      "path": "tools/soulx.py",
+      "description": "Generate talking head videos from portrait image + audio using SoulX-FlashHead — holds identity across long renders and preserves the input aspect ratio (16:9 in, 16:9 out)",
+      "usage": "uv run tools/soulx.py --image presenter_16x9.png --audio voiceover.mp3 --size 768 --output narrator.mp4",
+      "status": "beta",
+      "category": "video-generation",
+      "backend": "soulx-flashhead-1.3b-pro | soulx-flashhead-1.3b-lite",
+      "requires": "Modal account",
+      "options": {
+        "model": "pro (default) or lite. Lite is for drafts only (tested on ~2.6s clips; long-take drift unmeasured): ~8x faster per chunk, no torch.compile, unloaded before any Pro render",
+        "size": "target long edge, default 768; aspect ratio follows the input image",
+        "width/height": "exact dimensions instead of size; multiples of 16 (Pro) or 32 (Lite, so 768x432 is illegal; 512x288 / 1024x576 are exact 16:9)",
+        "seed": true,
+        "faceCrop": "upstream face detect+crop, square-only so it discards a 16:9 framing, default off",
+        "compare": "also write a labelled side-by-side against an existing render",
+        "fps": 25
+      },
+      "envVars": [
+        "MODAL_SOULX_ENDPOINT_URL"
+      ],
+      "estimatedCost": "Pro ~$0.0024 per second of output (measured 6.4-7.9x realtime on A10G), plus a one-off ~600s torch.compile per container per resolution; Lite ~$0.0004 per second of output",
+      "documentation": "docs/soulx.md",
+      "created": "2026-08-31",
+      "updated": "2026-10-12"
     },
     "qwen3_tts": {
       "path": "tools/qwen3_tts.py",
       "description": "Generate speech using Qwen3-TTS - built-in voices, emotion control, voice cloning",
-      "usage": "python tools/qwen3_tts.py --text \"Hello\" --speaker Ryan --output hello.mp3",
+      "usage": "uv run tools/qwen3_tts.py --text \"Hello\" --speaker Ryan --output hello.mp3",
       "status": "beta",
       "category": "audio-generation",
       "backend": "qwen3-tts",
-      "requires": "RunPod account",
+      "requires": "Modal or RunPod account",
       "options": {
         "speakers": [
           "Ryan",
@@ -498,7 +675,7 @@
           "mp3",
           "wav"
         ],
-        "pacingQC": "results include wpm + pacing label (fast/slow/ok); --max-wpm clamps fast takes with pitch-preserving atempo (floor 0.85x)"
+        "pacingQC": "results include wpm + pacing label (fast/slow/ok); --max-wpm clamps fast takes with pitch-preserving atempo (floor 0.85x, --min-tempo lowers it to 0.7x)"
       },
       "envVars": [
         "RUNPOD_API_KEY",
@@ -506,26 +683,124 @@
       ],
       "estimatedCost": "$0.005-0.10 per generation",
       "created": "2026-02-19",
-      "updated": "2026-06-09"
+      "updated": "2026-10-21"
+    },
+    "sixtydb_tts": {
+      "path": "tools/sixtydb_tts.py",
+      "description": "Generate speech using 60db cloud TTS - REST, streaming, and websocket transports",
+      "usage": "uv run tools/sixtydb_tts.py --text \"Hello\" --output hello.mp3",
+      "status": "beta",
+      "category": "audio-generation",
+      "backend": "60db",
+      "requires": "60db API key",
+      "options": {
+        "voice-id": "60db voice UUID (defaults to SIXTYDB_VOICE_ID or 60db default voice)",
+        "stability": "Voice stability 0-1 (auto-converted to 0-100)",
+        "similarity": "Similarity 0-1 (auto-converted to 0-100)",
+        "speed": "Speech speed 0.5-2.0",
+        "no-enhance": "Disable 60db audio enhancement (on by default)",
+        "output-format": "Audio format: mp3 (default), wav, ogg, flac (synthesize transport)",
+        "transport": "API transport: synthesize (default), stream, websocket",
+        "sample-rate": "Websocket sample rate: 8000, 16000, 24000 (default), 48000",
+        "list-voices": "List your 60db voices via GET /myvoices"
+      },
+      "transports": [
+        "synthesize",
+        "stream",
+        "websocket"
+      ],
+      "endpoints": {
+        "synthesize": "https://api.60db.ai/tts-synthesize",
+        "stream": "https://api.60db.ai/tts-stream",
+        "voices": "https://api.60db.ai/myvoices",
+        "websocket": "wss://api.60db.ai/ws/tts"
+      },
+      "envVars": [
+        "SIXTYDB_API_KEY",
+        "SIXTYDB_VOICE_ID"
+      ],
+      "estimatedCost": "$0.00002 per character ($0.01 minimum per request)",
+      "created": "2026-06-08",
+      "updated": "2026-06-08"
     },
     "sync_timing": {
       "path": "tools/sync_timing.py",
       "description": "Sync scene durationSeconds in Remotion config with actual audio durations",
-      "usage": "python tools/sync_timing.py --apply",
+      "usage": "uv run tools/sync_timing.py --apply",
       "status": "stable",
       "category": "project",
       "requires": "ffprobe (from ffmpeg)",
       "created": "2026-02-24",
       "updated": "2026-02-24"
     },
+    "qc": {
+      "path": "tools/qc.py",
+      "description": "Pre-render QC — missing assets, narration vs scene length, wpm pacing, per-scene and render loudness (integrated LUFS / true peak against YouTube's -14 LUFS, -1 dBTP), the render's frames (still stretches over --max-still seconds, black gaps, empty first frame), the opening of a short vertical or square render (first movement, length of the first shot, first sound, level of the first 2 s against the whole), and with --layout the text in the page (off canvas, clipped, under 2.6% of the short side, WCAG AA contrast; product UI under data-qc=\"product\" listed apart). --fix normalises loudness; scene originals kept in .qc-backup/",
+      "usage": "uv run tools/qc.py --project projects/my-video --render projects/my-video/out/video.mp4",
+      "status": "beta",
+      "category": "project",
+      "requires": "ffmpeg + ffprobe; --layout also needs Node, playwright/ (npm install) and Chrome or Playwright Chromium",
+      "created": "2026-10-12",
+      "updated": "2026-10-28"
+    },
+    "contact_sheet": {
+      "path": "tools/contact_sheet.py",
+      "description": "Contact sheet of a rendered video: one settled frame before each scene cut (colour-aware detection, so same-lightness cuts are found), tiled into one PNG for the video-design critique; --at for chosen times, --count for even spacing",
+      "status": "beta",
+      "created": "2026-11-04",
+      "category": "qc"
+    },
+    "align_captions": {
+      "path": "tools/align_captions.py",
+      "description": "Align hand-estimated cap() caption timings in sprint-config.ts to actual TTS audio — transcribes each scene with ElevenLabs Scribe, fuzzy-matches phrases to word timestamps, patches fromSec/durSec in --apply mode",
+      "usage": "uv run tools/align_captions.py --config src/config/sprint-config.ts --scene-dir public/audio/scenes [--apply --tail-pad 0.3]",
+      "status": "beta",
+      "category": "project",
+      "requires": "ElevenLabs API key (Scribe)",
+      "options": {
+        "model": "scribe_v2 (default). Deprecated ids are accepted with a warning: scribe_v1 (sent as is), scribe_v1_experimental (sent as scribe_v2)"
+      },
+      "envVars": [
+        "ELEVENLABS_API_KEY"
+      ],
+      "created": "2026-05-07",
+      "updated": "2026-10-12"
+    },
+    "captions": {
+      "path": "tools/captions.py",
+      "description": "Word-level <name>.captions.json beside each narration file for the <Captions> component. Transcribes with ElevenLabs Scribe or local whisper and aligns the scene's .txt script onto the timing, so captions spell names as written; --srt/--vtt export sibling subtitles, by word count or, with --cue-style reading, wrapped into a line budget with a minimum time on screen, including offline from existing caption JSON",
+      "usage": "uv run tools/captions.py projects/my-video/public/audio/scenes [--engine scribe|whisper] [--script FILE] [--json]",
+      "status": "beta",
+      "category": "project",
+      "requires": "ElevenLabs API key (scribe) or `uv sync --extra whisper` (whisper)",
+      "options": {
+        "engine": "auto (default: scribe when ELEVENLABS_API_KEY is set, else whisper), scribe, whisper",
+        "script": "Narration text to align to (default: sibling <name>.txt); --no-script burns the raw transcript",
+        "srt": "Also write <name>.srt, preserving plain text",
+        "vtt": "Also write <name>.vtt with WebVTT escaping",
+        "max-words": "Upper bound per cue, 1-30, default 7; split at sentence ends and gaps over 0.6s",
+        "joined": "Output FILE.captions.json for the joined timeline, transcribing each source clip individually",
+        "gap-ms": "Silence in milliseconds between clips with --joined, default 0",
+        "cue-style": "words (default: one line per cue, ended by a sentence, a 0.6s pause or --max-words) or reading (wrapped lines within --max-line and --max-lines, every cue held for --min-duration plus the silence after it, capped at 7s)",
+        "max-line": "reading style: characters per line, 10-120, default 42",
+        "max-lines": "reading style: lines per cue, 1-4, default 2",
+        "min-duration": "reading style: seconds a cue stays on screen, default 1.0",
+        "language": "Language code for the transcriber, and the bind words the reading style breaks around (en, de); default auto-detect, which uses none"
+      },
+      "envVars": [
+        "ELEVENLABS_API_KEY"
+      ],
+      "created": "2026-10-12",
+      "updated": "2026-12-04"
+    },
     "flux2": {
       "path": "tools/flux2.py",
-      "description": "AI image generation and editing using FLUX.2 Klein 4B - text-to-image, image editing, and scene presets",
-      "usage": "python tools/flux2.py --preset title-bg --brand digital-samba",
+      "description": "AI image generation and editing using FLUX.2 Klein (4B by default, Apache-2.0; 9B as a non-commercial Modal opt-in) - text-to-image, image editing, and scene presets",
+      "usage": "uv run tools/flux2.py --preset title-bg --brand digital-samba",
       "status": "beta",
       "category": "image-generation",
-      "backend": "flux2-klein-4b",
-      "requires": "RunPod account",
+      "backend": "flux2-klein-4b (default) / flux2-klein-9b (FLUX2_MODEL=klein-9b at Modal deploy time); flux2-small-decoder on Modal",
+      "requires": "Modal or RunPod account (klein-9B also needs the huggingface-token secret)",
       "options": {
         "modes": [
           "generate",
@@ -565,22 +840,28 @@
         "RUNPOD_API_KEY",
         "RUNPOD_FLUX2_ENDPOINT_ID"
       ],
-      "estimatedCost": "$0.01-0.03 per image",
+      "estimatedCost": "$0.01-0.03 per image warm; ~$0.06 including a Modal cold start",
       "created": "2026-03-14",
-      "updated": "2026-03-15"
+      "updated": "2026-10-12"
     },
     "ideogram4": {
       "path": "tools/ideogram4.py",
       "description": "Ideogram 4 text-to-image via hosted v4 API — best-in-class in-image text rendering and exact color/layout control through structured JSON captions",
-      "usage": "python3 tools/ideogram4.py --json caption.json --output title.png",
+      "usage": "uv run tools/ideogram4.py --json caption.json --output title.png",
       "status": "beta",
       "category": "image-generation",
-      "backend": "ideogram-4 hosted v4 API",
+      "backend": "ideogram-4 hosted v4 API (default); ideogram-4-5 and ideogram-4-6 hosted v2 API (--model 4.5 or 4.6, opt-in)",
       "requires": "IDEOGRAM_API_KEY (developer.ideogram.ai)",
       "options": {
         "modes": [
           "json_prompt (--json)",
           "text_prompt (--prompt)"
+        ],
+        "model": [
+          "4 (default)",
+          "4.5 (opt-in, v2 API; use with --json)",
+          "4.6 (opt-in, v2 API; any size in multiples of 32 up to 4K, FLASH is a draft tier at $0.008)",
+          "--edit IMAGE --prompt \"instruction\" [--reference IMAGE ...] [--mask IMAGE] (4.6 Precise Edit: one thing changed, the rest kept, $0.03 to $0.22 an edit at 2K)"
         ],
         "rendering_speed": [
           "FLASH",
@@ -590,16 +871,18 @@
         ],
         "brand": true
       },
-      "note": "Commercial license via paid API. Skill `.claude/skills/ideogram4/` teaches the JSON caption format; Claude is the magic-prompt expander. Live-tested (json_prompt + text_prompt paths)."
+      "note": "Commercial license via paid API. Skill `.claude/skills/ideogram4/` teaches the JSON caption format; Claude is the magic-prompt expander. Live-tested on --model 4, the default (json_prompt + text_prompt paths). --model 4.5 (opt-in) posts multipart to /v2/image/generate/ideogram-4-5: --speed maps to quality (FLASH and TURBO -> low, DEFAULT -> medium, QUALITY -> high) and --resolution must be auto or WxH (multiples of 32, sides >= 256, <= 2048x2048 pixels, aspect <= 6:1). Run live 2026-10-12: JSON captions render near-perfect text, plain prompts gain garbled filler text. 4.0 stays the default because 1280x720 is off 4.5's 32-pixel grid.",
+      "created": "2026-06-08",
+      "updated": "2026-10-12"
     },
     "ltx2": {
       "path": "tools/ltx2.py",
-      "description": "AI video generation using LTX-2.3 22B - text-to-video, image-to-video clips with synchronized audio",
-      "usage": "python tools/ltx2.py --prompt \"A sunset over the ocean\" --output sunset.mp4",
+      "description": "AI video generation using LTX-2.3 22B (LTX-2.5 as a Modal deploy-time opt-in) - text-to-video, image-to-video clips with synchronized audio",
+      "usage": "uv run tools/ltx2.py --prompt \"A sunset over the ocean\" --output sunset.mp4",
       "status": "beta",
       "category": "video-generation",
-      "backend": "ltx-2.3-22b",
-      "requires": "Modal account, HuggingFace token",
+      "backend": "ltx-2.3-22b (default) / ltx-2.5-22b (LTX2_VERSION=2.5 at Modal deploy time)",
+      "requires": "Modal account, huggingface-token Modal secret whose account can download the gated weights: Google's Gemma 3 text encoder for 2.3 (approved by hand), Lightricks/LTX-2.5 for the opt-in (accept its terms)",
       "options": {
         "modes": [
           "text-to-video",
@@ -630,17 +913,37 @@
       "envVars": [
         "MODAL_LTX2_ENDPOINT_URL"
       ],
-      "estimatedCost": "$0.20-0.25 per 5s clip",
+      "estimatedCost": "~$0.07 warm / ~$0.12 cold per 5s clip (LTX-2.3); ~$0.09-0.10 warm / ~$0.16 cold (LTX-2.5 opt-in). Measured 2026-10-12, GPU time at $2.50/h",
+      "note": "LTX-2.5 is an opt-in. Benchmarked against 2.3 on 2026-10-12 (docs/ltx2.md): 25-45% slower per clip, and the crt-terminal preset does not keep its look on 2.5. Responses carry a model field, printed as Model:.",
       "created": "2026-03-25",
-      "updated": "2026-04-21"
+      "updated": "2026-10-12"
+    },
+    "ltx_extend": {
+      "path": "tools/ltx_extend.py",
+      "description": "Lengthen an LTX image-to-video clip by continuing it from one of its own frames (the last good one) and joining the two with a short cross-fade; chains with --times. For shots longer than a ~5 s clip, instead of holding (reads as a pause) or ping-ponging (reads as a loop)",
+      "usage": "uv run tools/ltx_extend.py --input clip.mp4 --at 4.8 --times 2 --prompt \"...\" --output clip-long.mp4",
+      "status": "beta",
+      "category": "video-generation",
+      "requires": "ltx2.py on Modal (each extension is one LTX clip, ~$0.08)",
+      "created": "2026-11-07",
+      "updated": "2026-11-07"
+    },
+    "sync_check": {
+      "path": "tools/sync_check.py",
+      "description": "Sound-to-picture sync for effects laid over generated footage: --clip says where in a clip to start a sound so its peak lands on the movement (prevention); --video/--cues measures the offset in a render and exits 1 past 0.1 s (validation). Kinds: peak (a sneeze, a jingle) and impact (where a movement stops)",
+      "usage": "uv run tools/sync_check.py --clip clip.mp4 --sfx sneeze.mp3 --window 2.5:4.5  |  uv run tools/sync_check.py --video out/video.mp4 --cues sync-cues.json",
+      "status": "beta",
+      "category": "qc",
+      "created": "2026-11-07",
+      "updated": "2026-11-07"
     },
     "chain_video": {
       "path": "tools/chain_video.py",
       "description": "Chain LTX-2 clips with visual continuity — each scene uses the last frame of the previous as input",
-      "usage": "python tools/chain_video.py --scenes-dir images/ --output-dir videos/ --prompt \"Cinematic flow\"",
+      "usage": "uv run tools/chain_video.py --scenes-dir images/ --output-dir videos/ --prompt \"Cinematic flow\"",
       "status": "beta",
       "category": "video-generation",
-      "backend": "ltx-2.3-22b (via ltx2.py)",
+      "backend": "ltx-2.3-22b, or ltx-2.5-22b on an LTX2_VERSION=2.5 deployment (via ltx2.py)",
       "requires": "Modal account (same as ltx2)",
       "options": {
         "inputModes": [
@@ -658,20 +961,21 @@
       "envVars": [
         "MODAL_LTX2_ENDPOINT_URL"
       ],
-      "estimatedCost": "$0.20-0.25 per scene (delegates to ltx2)",
+      "estimatedCost": "~$0.07-0.12 per scene on LTX-2.3 (delegates to ltx2)",
       "created": "2026-04-04",
       "updated": "2026-04-04"
     },
     "youtube_upload": {
       "path": "tools/youtube_upload.py",
       "description": "Upload a rendered video to YouTube via the Data API v3 (OAuth 2.0, resumable upload) — title/description/tags/thumbnail/captions/playlist, private/unlisted/public or scheduled publish",
-      "usage": "python3 tools/youtube_upload.py --video out/video.mp4 --title \"My video\" --tags \"ai,explainer\" --json-out",
+      "usage": "uv run tools/youtube_upload.py --video out/video.mp4 --title \"My video\" --tags \"ai,explainer\" --json-out",
       "status": "beta",
       "category": "publishing",
       "backend": "YouTube Data API v3 (OAuth 2.0 installed-app flow)",
       "requires": "Google Cloud OAuth client (Desktop app); YOUTUBE_CLIENT_SECRETS_FILE",
       "options": {
         "auth": "--auth (interactive login, caches a refresh token per --account)",
+        "check": "--check (read-only: channel, scopes, Data/Analytics API on or off, with the fix for each)",
         "privacy": [
           "private",
           "unlisted",
@@ -681,11 +985,13 @@
         "extras": [
           "--thumbnail",
           "--captions",
-          "--playlist"
+          "--playlist",
+          "--video-id"
         ],
         "dryRun": true,
         "jsonOut": true,
-        "multiChannel": "--account NAME"
+        "multiChannel": "--account NAME",
+        "notes": "advice before the upload, never a refusal: no hashtags, no link, no tag in the title, no --category, a Short that may need its related video set in Studio"
       },
       "envVars": [
         "YOUTUBE_CLIENT_SECRETS_FILE",
@@ -694,7 +1000,337 @@
       "note": "Uploads require OAuth, not an API key. Default quota 10,000 units/day; videos.insert ~1600 units (~6 uploads/day). Unverified OAuth apps force uploads to private until Google-verified. Cached tokens live in _internal/.youtube/ (gitignored).",
       "documentation": "docs/youtube-upload.md",
       "created": "2026-06-09",
-      "updated": "2026-06-09"
+      "updated": "2026-11-14"
+    },
+    "publish_kit": {
+      "path": "tools/publish_kit.py",
+      "description": "Subtitles and chapters for YouTube from a finished render: the render's audio transcribed once and aligned to the scene scripts gives one whole-video SRT and a chapter at each scene's cut, under YouTube's chapter rules",
+      "usage": "uv run tools/publish_kit.py --project projects/my-video --video out/video.mp4",
+      "status": "beta",
+      "category": "publishing",
+      "backend": "ElevenLabs Scribe ($0.40/audio hour) or local whisper",
+      "options": {
+        "engine": [
+          "auto",
+          "scribe",
+          "whisper"
+        ],
+        "skip": [
+          "--no-captions",
+          "--no-chapters"
+        ],
+        "fresh": "--fresh (transcribe again; otherwise a saved transcript newer than the render is reused)",
+        "cue-style": "reading (default: two lines of 42 characters at most, held long enough to read) or words (one line of --max-words)",
+        "jsonOut": true
+      },
+      "envVars": [
+        "ELEVENLABS_API_KEY"
+      ],
+      "note": "Writes out/publish/ (video.srt, video.captions.json, chapters.txt, kit.json). Chapter titles from project.json scenes[].title or the scene file names. /publish runs it before the dry run.",
+      "created": "2026-11-10",
+      "updated": "2026-11-10"
+    },
+    "youtube_stats": {
+      "path": "tools/youtube_stats.py",
+      "description": "How the channel's videos are doing: views, likes, comments per video and subscribers (Data API v3), plus watch time, retention, engaged views, traffic sources, the search terms that found each video and (if the API allows) impressions/CTR when the token has the YouTube Analytics scope; snapshots per run give deltas over time; --github adds the repo's traffic referrers",
+      "usage": "uv run tools/youtube_stats.py --account personal [--video ID ...] [--since 7d] [--github] [--json]",
+      "status": "beta",
+      "category": "publishing",
+      "backend": "YouTube Data API v3 + YouTube Analytics API v2 (reuses youtube_upload.py's cached token)",
+      "requires": "a token from youtube_upload.py --auth; Analytics needs the API enabled and youtube_stats.py --auth",
+      "envVars": [
+        "YOUTUBE_CLIENT_SECRETS_FILE",
+        "YOUTUBE_TOKEN_DIR"
+      ],
+      "note": "Read-only. Snapshots go to _internal/.youtube/stats/<account>/ (gitignored). Analytics lags 1-2 days.",
+      "documentation": ".claude/skills/youtube-stats/SKILL.md",
+      "created": "2026-11-08",
+      "updated": "2026-12-11"
+    },
+    "copy_lint": {
+      "path": "tools/copy_lint.py",
+      "description": "The first filter on anything public: refuses dashes and stock AI or marketing phrasing in files (HTML, Markdown, text, read as prose), strings, a branch's added lines (--diff) or commit subjects (--commits); the same rules gate video jobs, youtube_upload.py and voiceover.py",
+      "usage": "uv run tools/copy_lint.py site/*.html --text \"Title\" | --diff origin/main --commits origin/main",
+      "status": "stable",
+      "category": "qc",
+      "note": "Stdlib only. CI: .github/workflows/copy-lint.yml lints each PR's new lines and commit subjects. Includes taste-skill's stock marketing phrases.",
+      "created": "2026-11-08",
+      "updated": "2026-11-08"
+    },
+    "voice_prosody": {
+      "path": "tools/voice_prosody.py",
+      "description": "Measure pitch spread (F0 semitone sd, p5-p95) of any audio, and write a livelier clone reference: pitch contour expanded around the median and slowed (Praat PSOLA). A clone copies its reference's pace and intonation, so fix the clip rather than stretching the output",
+      "usage": "uv run tools/voice_prosody.py measure FILES... [--json]; uv run tools/voice_prosody.py expand IN.wav OUT.wav [--pitch 2.0] [--tempo 0.85]",
+      "status": "beta",
+      "category": "project",
+      "requires": "`uv sync --extra prosody` (praat-parselmouth)",
+      "options": {
+        "pitch": "exponent on pitch deviations around the median (1 = unchanged; 1.7-2.2 useful)",
+        "tempo": "speed factor for the reference (0.85 = 15% slower)",
+        "floor/ceiling": "pitch range Hz (60/350 male, 100/500 female)"
+      },
+      "guide": "narration: sd under ~2 st sounds flat, 3-4 st normal, over ~5 theatrical",
+      "created": "2026-10-28",
+      "updated": "2026-10-28"
+    },
+    "pick_takes": {
+      "path": "tools/pick_takes.py",
+      "description": "Choose the best take per phrase from several voiceover runs: score = pitch spread minus a pace penalty outside 140-170 wpm (pace over the spoken span, not the file's length); copies winners (+ .txt) to the output, slows only a winner over --max-wpm, never below --min-tempo; --json writes takes.json with every candidate",
+      "usage": "uv run tools/pick_takes.py --takes-dir public/audio/takes --output public/audio/scenes [--json]",
+      "status": "beta",
+      "category": "project",
+      "requires": "`uv sync --extra prosody`",
+      "options": {
+        "pace-min/pace-max": "comfortable band, default 140-170 wpm",
+        "max-wpm": "stretch a winner above this (default 170)",
+        "min-tempo": "stretch floor (default 0.9)",
+        "floor/ceiling": "pitch range in Hz, default 60-350 for a low voice; 100 and 500 for a voice whose median is over about 160 Hz"
+      },
+      "created": "2026-10-28",
+      "updated": "2026-11-30"
+    },
+    "pick_music": {
+      "path": "tools/pick_music.py",
+      "description": "Recommend one of several music takes (music_gen.py --variations N) with its reasons, for a person to confirm: rules out takes shorter than the video, clipping or with a mid-track dropout; scores calm under voice/text (onsets a second), movement (loudness spread), the ending (a fade, or a cut-off the video's own fade must cover) and whether a note or a level change lands on each act cut. Measured, not heard: commands show the recommendation and ask the user to listen; video_job-style agents take it and record why",
+      "usage": "uv run tools/pick_music.py public/audio/music_*.mp3 --target 44.5 --cuts 11.5,17.5,37.5 --under text --fade-out 1.5 [--pick public/audio/music.mp3] [--json]",
+      "status": "beta",
+      "category": "project",
+      "options": {
+        "target": "the video's length in seconds; a shorter take is ruled out",
+        "cuts": "comma-separated seconds of the video's turns",
+        "under": "voice | text | none: what the music sits under (voice and text prefer a calm bed)",
+        "fade-out": "seconds of music fade the video applies, so a take still playing at the end isn't penalised",
+        "pick": "copy the recommended take to this path"
+      },
+      "created": "2026-11-05",
+      "updated": "2026-11-05"
+    },
+    "audition": {
+      "path": "tools/audition.py",
+      "description": "Put each music take under the finished picture for the user to watch and choose: one render serves every take, each mixed in with ffmpeg in seconds at the composition's volume and fades, trimmed to the video and normalised to -14 LUFS / -1.5 dBTP. Keeps the video's own audio (narration) unless --drop-audio; --recommend adds pick_music.py's measured pick and flags a tie the measures can't separate",
+      "usage": "uv run tools/audition.py --video out/video.nomusic.mp4 --music public/audio/bg_*.mp3 --volume 0.15 --fade-out 1.5 [--drop-audio] [--recommend --cuts 12,31,50 --under voice] [--json]",
+      "status": "beta",
+      "category": "project",
+      "options": {
+        "volume": "music gain, as in the composition",
+        "start / fade-in / fade-out": "where the music starts and its fades, seconds",
+        "drop-audio": "discard the render's own audio (an old music bed)",
+        "recommend": "add pick_music.py's pick; takes --cuts and --under",
+        "out-dir": "default <video dir>/audition"
+      },
+      "created": "2026-11-05",
+      "updated": "2026-11-05"
+    },
+    "video_job": {
+      "path": "tools/video_job.py",
+      "description": "Async video jobs for agents: a scene spec (or a brief via VIDEO_JOB_EXPANDER) in, a QC-checked MP4 out. submit returns in seconds with a job id and estimate; a detached worker runs voiceover -> visuals (Ideogram/LTX/FLUX) -> captions -> build (concept-explainer-short, 9:16 or 16:9) -> qc --fix -> publish (R2 URL when configured). State on disk under jobs/<id>/, one job at a time, --max-usd refused before any spend and enforced before each paid step, receipts as JSON lines in MEDIA_SPEND_LOG (or the agent workspace's logs/ when VIDEO_JOB_WORKSPACE is set). catalog lists what the toolkit makes, from this registry. Failed or cancelled jobs resume from their first missing output; status has timestamped events, warnings and a per-host ETA; renders are encoded under 9.5 MB for chat attachments; catalog/presets report what this host can make (host), and submit refuses a provider it has no key or endpoint for (unavailable) before any spend; kits (kits/<name>/kit.json in the agent workspace or the toolkit: brand, voice, format, own photos) fill a spec, file scenes use a person's own photos or clips, and text scenes get a local brand-colour background on a host without FLUX",
+      "usage": "uv run tools/video_job.py submit --spec spec.json --max-usd 1.00 --json; then status JOB_ID --json; result JOB_ID --json",
+      "status": "beta",
+      "category": "project",
+      "commands": [
+        "estimate",
+        "submit",
+        "status",
+        "result",
+        "list",
+        "cancel",
+        "resume",
+        "prune",
+        "spec",
+        "presets",
+        "catalog",
+        "settle"
+      ],
+      "options": {
+        "brief": "One-paragraph description; needs VIDEO_JOB_EXPANDER to submit (estimate answers with a skeleton without one)",
+        "spec": "Finished spec JSON file or '-' (scenes with text + visual kind/prompt); the agent-is-the-LLM path",
+        "format": "9:16 (default) or 16:9",
+        "duration": "Target seconds for --brief (default 45)",
+        "max-usd": "Refuse when the estimate is above this (default 2.00, env VIDEO_JOB_MAX_USD); worker stops before the next paid step at the cap; resume --max-usd raises a stopped job's cap",
+        "json": "Stable machine-readable output (documented in docs/agent-video-jobs.md)",
+        "keep": "prune: newest jobs never pruned (default 10; submit auto-prunes with VIDEO_JOB_KEEP)",
+        "older-than": "prune: only jobs finished at least this many days ago"
+      },
+      "prices": "PRICES table in the module (presets --json prints it), checked against the Modal bill 2026-11-16: ltx clip 0.12, ideogram image 0.03/0.06/0.10 by speed, flux image 0.012, qwen3 voice 0.01/scene (actuals booked from the Modal cost event), elevenlabs 0.20/1k chars, scribe captions 0.40/audio hour",
+      "env": [
+        "VIDEO_JOB_EXPANDER",
+        "VIDEO_JOB_MAX_USD",
+        "VIDEO_JOBS_DIR",
+        "MEDIA_SPEND_LOG",
+        "VIDEO_JOB_MAX_MB",
+        "VIDEO_JOB_KEEP",
+        "VIDEO_JOB_OUTPUT_ROOTS",
+        "VIDEO_JOB_RESERVE_AT_SUBMIT",
+        "VIDEO_JOB_WORKSPACE",
+        "VIDEO_JOB_SKIP_HOST_CHECK"
+      ],
+      "exitCodes": {
+        "0": "ok",
+        "1": "bad request",
+        "2": "refused or not ready (budget_exceeded, no_expander, job not done)",
+        "3": "lock_held"
+      },
+      "tests": "uv run python -m unittest tests/python/test_video_job.py tests/python/test_video_job_agents.py tests/python/test_video_job_hardening.py tests/python/test_video_job_host.py",
+      "created": "2026-10-31",
+      "updated": "2026-11-06"
+    },
+    "video_mcp": {
+      "path": "tools/video_mcp.py",
+      "description": "MCP server (stdio) for agents without a shell: video_estimate, video_submit, video_status, video_result, video_list_presets, video_catalog (+ video_list, video_cancel, video_resume). A thin wrapper over tools/video_job.py with no pipeline logic of its own",
+      "usage": "uv sync --extra mcp && uv run --extra mcp tools/video_mcp.py",
+      "status": "beta",
+      "category": "agent",
+      "requires": "uv sync --extra mcp (mcp>=1.2; works on mcp 1.x FastMCP and 2.x MCPServer)",
+      "clientConfig": {
+        "mcpServers": {
+          "video-toolkit": {
+            "command": "uv",
+            "args": [
+              "run",
+              "--directory",
+              "/path/to/agent-video-toolkit",
+              "--extra",
+              "mcp",
+              "tools/video_mcp.py"
+            ]
+          }
+        }
+      },
+      "created": "2026-10-31",
+      "updated": "2026-11-06"
+    },
+    "data_video": {
+      "path": "tools/data_video.py",
+      "description": "Shared Matplotlib and MoviePy/Pillow chart renderer used by examples/data-viz-chart; calendar-spaced lines, labelled bar periods, one brand data accent, timed author-written headlines and dataset provenance",
+      "usage": "uv run tools/data_video.py --spec chart.json --brand digital-samba --output chart.mp4 [--narration narration.wav] [--dry-run]",
+      "status": "beta",
+      "created": "2026-10-31",
+      "category": "utility",
+      "updated": "2026-11-11",
+      "options": {
+        "brand": "Load colours and font families from brands/<name>/brand.json; default default",
+        "spec": "CSV/JSON chart spec with type, dataset, title, source, headline and dimensions; dataset paths relative to spec",
+        "headlineStartSeconds": "Spec field: author-written headline reveal time, default 0",
+        "headlineFadeSeconds": "Spec field: headline fade duration, default 0.5; 0 reveals immediately",
+        "narration": "Author-provided audio sets duration; headline timing must fit",
+        "dry-run": "Validate and print report without writing outputs"
+      }
+    },
+    "blender_render": {
+      "path": "tools/blender_render.py",
+      "description": "Shot spec in, Blender film or clips out: builds a 3D scene from a JSON spec (a rigged cartoon cast described as build, face, hair, clothes and a seed; a desk set, or a studio stage with a phone, a card, an imported model or a logo built from an SVG whose parts beats can move (turn, shear, grow, press, glow, flash, hit) for an ident; shots by type; acting beats in seconds or on narration words), checks every camera by geometry (subject in frame, nothing blocking, a moving lens clear of the cast) with a solver that moves failing cameras, writes a labelled contact sheet, then renders the film with sound placed on the keyed motion, or one clip per shot (MP4, or transparent WebM if asked) with a clips.json manifest, for Remotion's BlenderClip, a moviepy build, a video job's file scene or an editor. For a logo it also tests the frame an ident ends on against the flat SVG (parts in place, colours within 10 Delta E) and each hit against the rendered clip (the sound's frame is the picture's biggest change)",
+      "usage": "uv run tools/blender_render.py check spec.json && uv run tools/blender_render.py render spec.json [--clips --alpha --to projects/NAME/public/blender]",
+      "status": "beta",
+      "options": {
+        "doctor": "Find Blender, ffmpeg and Pillow, and time a test render on this machine (s/frame and minutes for the spec)",
+        "check": "Build, verify shots, measure exposure, write stills + contact_sheet.png (exit 1 on a failed check, 2 on a spec error)",
+        "render": "Check, then render the film with sound",
+        "open": "Open the built scene.blend in Blender to look round it",
+        "fit": "Experimental: bind a generated 3D character (GLB) to the cast's rig from a fit.json",
+        "sheet": "A review sheet of one character in even light: six angles, seven faces, the poses that stretch a body most, sitting and typing, with its proportions as numbers; --photos pairs each reference photo with the still from its angle",
+        "reduce": "Experimental: a smaller copy of a generated model to keep in a repository, thinned inside the islands of its texture so no face is painted from the wrong place (--faces, --texture)",
+        "--clips": "One clip per shot in out/clips/ with clips.json and each shot's effects as a WAV, instead of one film",
+        "--alpha": "Transparent background: clips are WebM (VP9 with alpha)",
+        "--prores": "Also ProRes 4444 .mov per clip, for other editors",
+        "--shots": "Comma-separated shot ids to check or render",
+        "--to": "Copy the clips and manifest into a project's public/ folder",
+        "--res": "Override resolution (draft at 640x360)",
+        "--engine": "eevee (default) or cycles",
+        "--no-sound": "Picture only",
+        "--force": "Render even if a check failed",
+        "--json": "Machine-readable check report",
+        "--with-sound": "With --clips: put each clip's sound in its file too, for an ident that plays by itself"
+      },
+      "env": {
+        "BLENDER": "Path to the Blender binary if not on PATH or in the usual install folder"
+      },
+      "documentation": "docs/blender.md",
+      "created": "2026-11-11",
+      "updated": "2026-11-16",
+      "category": "3d"
+    },
+    "lecture": {
+      "path": "tools/lecture.py",
+      "description": "The Blender half of a lecture (templates/lecture): the timeline from the voiced segments and their captions (starts, words by frame, the camera's windows), one presenter clip spec a segment from lecture.json with the acting rules as options (a turn to the board as each heading is chalked, carried across the join so the next clip starts inside it; gestures, board looks and looks at the lens on the narration's words; a board look in a window turned to face the inset), then check (each clip, the share of the board the presenter hides, the pose at every join) and render (one clip at a time)",
+      "usage": "uv run tools/lecture.py timeline|specs|check|render|bg|boards projects/NAME",
+      "status": "experimental",
+      "category": "project",
+      "options": {
+        "timeline": "audio + captions + lecture.json -> timeline.json",
+        "specs": "lecture.json + timeline.json -> blender/presenter/P<nn>.json and index.json; prints every beat it dropped and why",
+        "check": "blender_render.py check on each clip, one at a time; the board share and window; every join compared vertex by vertex (fails over 4 mm)",
+        "render": "the clips into public/blender with --clips --alpha, one at a time, with an estimate first; --draft WxH",
+        "bg": "the inset's backdrop cut from public/board/bg.png",
+        "boards": "the board behind each closer shot (a segment's \"closes\"), one Remotion still each"
+      },
+      "documentation": "docs/blender.md",
+      "created": "2026-11-17"
+    },
+    "mark_sheet": {
+      "path": "tools/mark_sheet.py",
+      "description": "One PNG that shows whether a logo holds up: the SVG at 512 to 16 px with pixel zooms, on a brand's grounds, in a circle crop at 150 and 40 px, and as a one-colour watermark on a video frame. Warns about contrast under 3:1 on a ground, a part the circle cuts and a part lost at 16 px. Reads flat filled shapes with the reader the Blender logo prop uses",
+      "usage": "uv run tools/mark_sheet.py --svg brands/NAME/assets/mark.svg --brand NAME [--on-dark mark-on-dark.svg --mono mark-white.svg]",
+      "options": {
+        "--svg": "The mark, as flat filled shapes",
+        "--on-dark": "The version for dark grounds",
+        "--mono": "The one-colour version",
+        "--brand": "Take the grounds from brands/NAME/brand.json",
+        "--ground": "A ground colour as #rrggbb (repeatable)",
+        "--frame": "A video frame for the watermark (repeatable)",
+        "--output": "Where the sheet goes",
+        "--json": "Print the measurements as JSON",
+        "--strict": "Exit 1 on any warning"
+      },
+      "documentation": ".claude/skills/video-design/idents.md",
+      "status": "beta",
+      "created": "2026-11-16",
+      "updated": "2026-11-16",
+      "category": "brand"
+    },
+    "reference_capture": {
+      "path": "tools/reference_capture.py",
+      "description": "Reference photos of a person for a fitted 3D character, from a webcam: a local page talks the sitter through eight poses (front, both three-quarters, both profiles, a smile, glasses off, full body), counts down aloud, takes a short burst and keeps the sharpest frame. Photos are saved to the output folder and nothing leaves the machine. Needs a person at a browser with a camera, so it is not a step for an unattended job",
+      "usage": "uv run tools/reference_capture.py --out projects/my-character/reference [--port 8765] [--no-open]",
+      "status": "beta",
+      "category": "utility",
+      "options": {
+        "out": "Folder for the photos, one JPEG per pose (default reference-capture)",
+        "port": "Local port (default 8765)",
+        "no-open": "Don't open the browser"
+      },
+      "documentation": "docs/blender.md",
+      "created": "2026-11-12",
+      "updated": "2026-11-14"
+    },
+    "manim_render": {
+      "path": "tools/manim_render.py",
+      "description": "Render a Manim scene as a clip (optional and experimental: needs Manim, and nothing else depends on it): shapes, text, code listings, graphs and SVGs animated from a Python scene file, at 30 fps, opaque or transparent (WebM for Remotion, or ProRes 4444). Scenes import lib/manim for narration cues from a captions file (a step that overruns its cue fails the render), a brand's colours and mark, loops that close on themselves, and notes of when each audible thing happens, written beside the clip",
+      "usage": "uv run tools/manim_render.py doctor | render scene.py Scene --out clip.mp4 [--alpha] [--size 1080x1920] [--brand NAME] [--captions x.captions.json]",
+      "status": "experimental",
+      "category": "animation",
+      "options": {
+        "doctor": "Is Manim here, can ffmpeg write a transparent WebM, are formulas (LaTeX) available; --json",
+        "render": "One scene to one clip, with <clip>.events.json when the scene noted any",
+        "--alpha": "Transparent background: .webm for Remotion, .mov for ProRes 4444",
+        "--size": "WIDTHxHEIGHT; a portrait size gives the scene a 9 by 16 frame",
+        "--brand": "brands/NAME for Brand() in the scene",
+        "--captions": "Word timings for Voice() in the scene"
+      },
+      "documentation": "docs/manim.md",
+      "created": "2026-11-23"
+    },
+    "release_short": {
+      "path": "tools/release_short.py",
+      "description": "Drafts a release Short from a range of commits in any git repository: headline candidates in order, a narration draft with its word count, the commands the subjects name (to run and capture), and the contributors with what each made, their pull requests and avatars, and a draft of the release notes that leads with the Short's link, as release.json, SCRIPT.md, credits.md and highlights.md",
+      "usage": "uv run tools/release_short.py --from v1.4.0 [--to HEAD] [--version 1.5] [--team NAME ...] [--headline PR] --out projects/release-1-5",
+      "status": "beta",
+      "category": "publishing",
+      "note": "Stdlib only. Reads pull requests and GitHub names through the gh CLI when it is signed in, git alone otherwise (--no-github). The method for the video is docs/releasing.md.",
+      "options": {
+        "jsonOut": true
+      },
+      "created": "2026-12-11",
+      "updated": "2026-12-11"
     }
   },
   "optionalComponents": {
@@ -709,9 +1345,35 @@
         "notSupported": "Apple Silicon, CPU (use --runpod instead)",
         "memory": "8-10GB VRAM for 720p with fp16"
       },
-      "installCommand": "python tools/dewatermark.py --install",
-      "statusCommand": "python tools/dewatermark.py --status",
+      "installCommand": "uv run tools/dewatermark.py --install",
+      "statusCommand": "uv run tools/dewatermark.py --status",
       "documentation": "docs/optional-components.md"
+    },
+    "blender": {
+      "name": "Blender",
+      "description": "3D renderer for tools/blender_render.py (shot specs, rigged characters, product shots). Run on 5.3 (macOS) and 4.2 LTS (Linux); Windows not yet run",
+      "repository": "https://www.blender.org/download/",
+      "diskSpace": "~1GB",
+      "hardware": {
+        "recommended": "Apple Silicon or any GPU; EEVEE ~1.6 s/frame at 1080p on an M4 (10 cores, 24 GB)",
+        "notes": "Cycles (physical light) is far slower. With no GPU, use --engine cycles; EEVEE also runs on Linux software GL, slowly"
+      },
+      "installCommand": "brew install --cask blender (macOS), winget install BlenderFoundation.Blender (Windows), snap install blender --classic (Linux)",
+      "statusCommand": "uv run tools/blender_render.py doctor",
+      "documentation": "docs/blender.md"
+    },
+    "manim": {
+      "name": "Manim Community",
+      "description": "Animation engine for tools/manim_render.py (diagrams, code listings, idents, looping backgrounds, simple 3D geometry from a Python scene file). Run on 0.22.1 (macOS); Linux and Windows not yet run",
+      "repository": "https://github.com/ManimCommunity/manim",
+      "diskSpace": "~60MB",
+      "hardware": {
+        "recommended": "Any machine; no GPU needed. Flat scenes render faster than real time, 3D geometry several times slower",
+        "notes": "Formulas (MathTex, Tex) also need LaTeX and dvisvgm"
+      },
+      "installCommand": "brew install manim (macOS; it upgrades ffmpeg, and Homebrew's ffmpeg 9 has drawtext only in ffmpeg-full). Other systems: https://docs.manim.community/en/stable/installation.html",
+      "statusCommand": "uv run tools/manim_render.py doctor",
+      "documentation": "docs/manim.md"
     }
   },
   "cloudProviders": {
@@ -794,9 +1456,10 @@
       "name": "Modal",
       "description": "Serverless GPU cloud with Python-native deployment and fast cold starts",
       "documentation": "docs/modal-setup.md",
+      "setupTool": "tools/modal_setup.py",
       "envVars": [
-        "MODAL_TOKEN_ID",
-        "MODAL_TOKEN_SECRET"
+        "MODAL_PROXY_TOKEN_ID",
+        "MODAL_PROXY_TOKEN_SECRET"
       ],
       "endpoints": {
         "qwen3-tts": {
@@ -814,8 +1477,9 @@
           "operations": [
             "flux2"
           ],
-          "gpu": "A10G",
-          "estimatedCost": "$0.01-0.03 per image"
+          "gpu": "A10G (L40S with FLUX2_MODEL=klein-9b)",
+          "model": "FLUX.2-klein-4B, or klein-9B via FLUX2_MODEL=klein-9b; FLUX.2-small-decoder (diffusers 0.41.0, torch 2.6.0)",
+          "estimatedCost": "~$0.003 per image warm, ~$0.06 with a cold start"
         },
         "upscale": {
           "appFile": "docker/modal-upscale/app.py",
@@ -832,8 +1496,9 @@
           "operations": [
             "image_edit"
           ],
-          "gpu": "A100",
-          "estimatedCost": "$0.02-0.05 per image"
+          "gpu": "A100-80GB",
+          "model": "Qwen-Image-Edit-2511, or Qwen-Image-2.1 via IMAGE_EDIT_MODEL=qwen-image-2.1 (diffusers 0.41.0, torch 2.6.0)",
+          "estimatedCost": "~$0.01 per image warm (Qwen-Image-Edit-2511, 8 steps); ~$0.02 (Qwen-Image-2.1 opt-in, 40 steps). A one-off call to a cold container: ~$0.09 (2511) / ~$0.12 (2.1)"
         },
         "music-gen": {
           "appFile": "docker/modal-music-gen/app.py",
@@ -842,6 +1507,7 @@
             "music_gen"
           ],
           "gpu": "A10G",
+          "model": "ACE-Step 1.5 XL Turbo (acestep-v15-xl-turbo), ACE-Step-1.5 v0.1.8",
           "estimatedCost": "$0.02-0.10 per generation"
         },
         "sadtalker": {
@@ -852,6 +1518,17 @@
           ],
           "gpu": "A10G",
           "estimatedCost": "$0.05-0.30 per video"
+        },
+        "soulx": {
+          "appFile": "docker/modal-soulx/app.py",
+          "envVar": "MODAL_SOULX_ENDPOINT_URL",
+          "operations": [
+            "soulx"
+          ],
+          "gpu": "A10G",
+          "gpuOverride": "SOULX_GPU at deploy time, e.g. L40S for 1280x720 (OOMs on A10G)",
+          "weights": "modal-volume",
+          "estimatedCost": "Pro ~$0.0024 per second of output, plus a one-off ~600s torch.compile per container per resolution; Lite ~$0.0004 per second of output"
         },
         "dewatermark": {
           "appFile": "docker/modal-propainter/app.py",
@@ -870,42 +1547,74 @@
             "image-to-video"
           ],
           "gpu": "A100-80GB",
-          "estimatedCost": "$0.20-0.25 per 5s clip"
+          "model": "LTX-2.3 22B dev + distilled LoRA (LTX-2 a2c3f24, torch 2.7), or LTX-2.5 22B dev + distilled LoRA via LTX2_VERSION=2.5 (LTX-2 v1.4.2, torch 2.13; HF revision pinned)",
+          "estimatedCost": "~$0.07 warm / ~$0.12 cold per 5s clip (LTX-2.3); ~$0.09-0.10 warm / ~$0.16 cold (LTX-2.5 opt-in). Measured 2026-10-12, GPU time at $2.50/h"
         }
       },
       "created": "2026-03-23",
-      "updated": "2026-03-25"
+      "updated": "2026-10-12"
     }
   },
   "templates": {
+    "lecture": {
+      "path": "templates/lecture/",
+      "description": "A lecture at a chalkboard: a fitted presenter rendered in Blender (one transparent clip a segment, joined pose to pose) in front of a board Remotion draws, with chalk written on the narration's words, windows the camera goes into, and an inset of the presenter while it is in one; optionally an opening on the whole hall (a fade from black, a walk in at the door, a camera move down the dressed hall that lands on the board camera's framing as the walk ends, a match cut to the board), cuts to a closer second camera on the presenter (a segment's \"closes\") and vertical Shorts cut from segments (\"shorts\"). The whole lecture is lecture.json, the voiced script and the timeline tools/lecture.py writes; the code is lib/lecture. Ships as the opening of \"Introducing Blender support\" with Mara, the invented fitted character. Needs Blender (optional)",
+      "status": "experimental",
+      "created": "2026-11-17",
+      "updated": "2026-11-20",
+      "skill": "blender",
+      "agentSupport": "session"
+    },
     "sprint-review": {
       "path": "templates/sprint-review/",
       "description": "Sprint review videos with demos, stats, and voiceover",
       "status": "stable",
       "created": "2025-12-04",
-      "updated": "2025-12-09"
+      "updated": "2026-10-12",
+      "agentSupport": "session"
     },
     "sprint-review-v2": {
       "path": "templates/sprint-review-v2/",
       "description": "Composable scene-based sprint review with film-quality upgrades",
       "status": "beta",
       "created": "2026-02-19",
-      "updated": "2026-02-19"
+      "updated": "2026-10-12",
+      "agentSupport": "session"
     },
     "product-demo": {
       "path": "templates/product-demo/",
       "description": "Marketing videos with dark tech aesthetic, stats, CTA",
       "status": "stable",
       "created": "2025-12-09",
-      "updated": "2025-12-10"
+      "updated": "2026-10-12",
+      "agentSupport": "session"
     },
     "concept-explainer-short": {
       "path": "templates/concept-explainer-short/",
-      "description": "9:16 vertical concept-explainer shorts (TikTok/Reels/YouTube Shorts) — Python/moviepy build driven by scenes.json: cloned TTS with pacing QC, Ideogram cards, LTX b-roll, burned karaoke captions",
+      "description": "Concept-explainer shorts, 9:16 by default or 16:9 via config.json format — Python/moviepy build driven by scenes.json: cloned TTS with pacing QC, Ideogram cards, LTX b-roll, burned karaoke captions",
       "stack": "python-moviepy",
       "status": "beta",
       "created": "2026-06-09",
-      "updated": "2026-06-09"
+      "updated": "2026-10-31",
+      "note": "The compositor tools/video_job.py drives; jobs copy it into jobs/<id>/project/",
+      "agentSupport": "job"
+    },
+    "ds-release-notes": {
+      "path": "templates/ds-release-notes/",
+      "description": "Synthetic release-notes video for Digital Samba: room, dashboard and account-center screens rebuilt from source, scripted cursor and camera (Stage), sentence-level cloned narration picked by pace and pitch, an optional Blender card for one item. Ships as the release 650 build",
+      "status": "beta",
+      "created": "2026-10-28",
+      "updated": "2026-11-25",
+      "skill": "synthetic-ui-demo",
+      "agentSupport": "session"
+    },
+    "howto": {
+      "path": "templates/howto/",
+      "description": "How-to and tutorial episodes about a tool: one mark (a terminal prompt whose chevron fills into play and whose caret becomes the playhead) carries the opening, the chapter cards and the close; scenes are ledgers, figures, bars, statements, agent CLI sessions, commands, a who-does-what split with counts, a watch scene (a clip or screenshot playing large, in step with its own sound), credits (people with a round picture, a name and what each made) and product screens (a project's own rebuilt screen kit in a Stage, cursor and camera on cues, cropped to follow the cursor in a Short), each landing on its narration word via cue(); a series can keep several episodes in one project; colour by act, every figure from a facts file; a 9:16 Short per chapter with captions; YouTube chapters from the timeline (scripts/chapters.py). Plays a brand's own mark and ident when it has them (brands/<name>/assets/mark.svg and brands/<name>/ident/, read by scripts/ident.py) and its own 2D mark when not. Ships as Getting started 1, What it costs",
+      "status": "beta",
+      "created": "2026-11-15",
+      "skill": "video-design",
+      "agentSupport": "session"
     }
   },
   "transitions": {
@@ -999,6 +1708,12 @@
     }
   },
   "components": {
+    "lecture": {
+      "path": "lib/lecture/",
+      "description": "A lecture as data: makeLecture(lecture.json, timeline.json, custom) gives the compositions (the video, the bare board, the titled board). Chalk lettering and strokes written on cue words, panes for real things (a picture, a code listing) in a plain sans, windows the camera goes into, the presenter's Blender clips in front of the board, an inset of them while the camera is in a window, room shots before the board, and sounds laid on the clips' own event frames. Rule defaults in defaults.json, shared with tools/lecture.py",
+      "status": "experimental",
+      "created": "2026-11-17"
+    },
     "AnimatedBackground": {
       "path": "lib/components/AnimatedBackground.tsx",
       "description": "Floating shapes background with variants (subtle, tech, warm, dark)",
@@ -1042,6 +1757,13 @@
       "created": "2025-12-09",
       "updated": "2026-01-12"
     },
+    "Captions": {
+      "path": "lib/components/Captions.tsx",
+      "description": "Burned narration captions with karaoke highlight, from tools/captions.py JSON; renders nothing until the file exists",
+      "status": "beta",
+      "created": "2026-10-12",
+      "updated": "2026-10-12"
+    },
     "Envelope": {
       "path": "lib/components/Envelope.tsx",
       "description": "3D envelope with opening flap animation",
@@ -1054,6 +1776,41 @@
       "created": "2025-12-10",
       "updated": "2025-12-10"
     },
+    "Stage": {
+      "path": "lib/components/Stage.tsx",
+      "description": "Browser window around a fixed-size app canvas, with camera zoom/pan keyframes (clamped to the window), a scripted cursor on top and an optional AI-generated note; for synthetic UI demos",
+      "status": "beta",
+      "created": "2026-10-21",
+      "updated": "2026-10-21"
+    },
+    "Cursor": {
+      "path": "lib/components/Cursor.tsx",
+      "description": "Scripted mouse cursor: eased keyframe path, click ripples and press squash; cursorAt/near helpers for hover states; visitPath/boxMid build the path and clicks from narration cues",
+      "status": "beta",
+      "created": "2026-10-21",
+      "updated": "2026-10-21"
+    },
+    "cues": {
+      "path": "lib/components/cues.ts",
+      "description": "Narration-linked cues for synthetic UI demos: voice([{file, at, captions}]) then cue('save') returns the scene frame a word starts on, from tools/captions.py's .captions.json, so clicks, cursor and camera keyframes follow the voice when it is regenerated or re-timed; options offset, edge, after, nth, in; an unsaid phrase fails the bundle",
+      "status": "beta",
+      "created": "2026-11-02",
+      "updated": "2026-11-02"
+    },
+    "DataChart": {
+      "path": "lib/components/DataChart.tsx",
+      "description": "LineChart (one line or several series with a legend), BarChart, Counter and SplitBar drawn as SVG frame by frame: brand-themed (chartTheme, dark or light), a line that draws to narration keyframes with a y axis that grows with the data, cue-timed bands, bar highlights (own colour per bar), counters and split-bar labels. Labels are real text, so qc.py --layout checks them",
+      "status": "beta",
+      "created": "2026-11-04",
+      "updated": "2026-11-04"
+    },
+    "PageTurns": {
+      "path": "lib/components/PageTurns.tsx",
+      "description": "One scene that turns into new pages in place, each on its narration cue: a hard edge sweeps across with the next page behind it (no fade). For showing the same thing again in a new way (one chart in three design sources, before and after a fix). Between scenes use @remotion/transitions wipe()",
+      "status": "beta",
+      "created": "2026-11-04",
+      "updated": "2026-11-04"
+    },
     "MazeDecoration": {
       "path": "lib/components/MazeDecoration.tsx",
       "description": "Animated isometric grid decoration for video corners with wave animation",
@@ -1065,6 +1822,31 @@
       "description": "SVG noise overlay for cinematic film texture",
       "created": "2026-02-19",
       "updated": "2026-02-19"
+    },
+    "Terminal": {
+      "path": "lib/components/Terminal.tsx",
+      "description": "Terminal window that types commands and prints output (ok, error, dim), plus select menus, each line on a narration cue; scrolls once full, blinking prompt at the end. terminalTheme(brand) reads a brand's colors.terminal block; typedUntil() gives the frame a command finishes typing. For CLI and Claude Code demos, nothing screen-recorded",
+      "status": "beta",
+      "created": "2026-11-09",
+      "updated": "2026-11-09"
+    },
+    "TerminalSession": {
+      "path": "lib/components/TerminalSession.tsx",
+      "description": "An agent CLI session drawn the way viewers know it: your prompt typed into the input box and sent, prose streaming in by word, tool calls with their results, a spinner, a question picker or permission prompt in place of the input, a todo list that ticks, a diff. Each on a narration cue. The harness is a skin ('claude-code', 'codex', 'shell', or your own object for Kiro or another CLI). Text wraps with hanging indents; markup colours only what matters (**bold**, `code`, {ok|...}); focus keyframes zoom onto a line by id and highlight lays a band behind it; loadMonoFont() loads a bundled mono font so renders match on every OS. Status lines under the input. Terminal stays for a plain shell",
+      "status": "beta",
+      "created": "2026-11-15"
+    },
+    "BlenderClip": {
+      "path": "lib/components/BlenderClip.tsx",
+      "description": "Plays a Blender render as an element of a Remotion scene: one clip per shot from tools/blender_render.py --clips (transparent with --alpha), played once then held, with the shot's own sound effects. blenderClip(manifest, id) reads clips.json and gives the clip's length and event('alert') frames, so captions and cuts land on the acting. crop shows one part of a clip scaled to fill its box, with an optional background picture behind it, for an inset. Throws if the spec's fps isn't the composition's",
+      "status": "beta",
+      "created": "2026-11-11"
+    },
+    "LivingPhoto": {
+      "path": "lib/components/LivingPhoto.tsx",
+      "description": "An image-to-video clip of a person (ltx2.py --input) that plays forward once and holds its last good frame with a slow push-in; hold/trim cut around a late stranger or an early glitch, fit slows a slightly short clip to its shot (to 0.8x). Never plays backwards; lengthen with ltx_extend.py",
+      "created": "2026-11-07",
+      "updated": "2026-11-07"
     }
   },
   "brands": {
@@ -1073,6 +1855,12 @@
       "description": "Clean, professional brand with orange accent",
       "created": "2025-12-08",
       "updated": "2025-12-08"
+    },
+    "video-toolkit": {
+      "path": "brands/video-toolkit/",
+      "description": "The toolkit's own look, the same tokens as the site: white and light grey, DS blue accent, navy dark field, system type, and a terminal palette for Terminal",
+      "created": "2026-11-09",
+      "updated": "2026-11-09"
     },
     "digital-samba": {
       "path": "brands/digital-samba/",
@@ -1104,16 +1892,143 @@
       "contributor": "Digital Samba"
     },
     "the-space-between": {
-      "path": "examples/the-space-between/",
-      "description": "AI-generated video essay — flux2 avatar, Qwen3-TTS voice, SadTalker animation",
+      "path": null,
+      "description": "AI-generated video essay — flux2 avatar, Qwen3-TTS voice, SadTalker animation (finished video only — no source directory in examples/)",
       "template": "custom",
       "complexity": "advanced",
       "demo": "https://demos.digitalsamba.com/video/the-space-between.mp4",
-      "created": "2026-03-15"
+      "created": "2026-03-15",
+      "showcaseOnly": true
+    },
+    "quick-spot": {
+      "path": "examples/quick-spot/",
+      "description": "15s ad-style moviepy spot — audio-anchored timeline, PIL text, zero external assets",
+      "template": null,
+      "stack": "python-moviepy",
+      "complexity": "beginner",
+      "created": "2026-04-08"
+    },
+    "data-viz-chart": {
+      "path": "examples/data-viz-chart/",
+      "description": "Animated time-series chart (matplotlib for data, moviepy for deterministic title/attribution)",
+      "template": null,
+      "stack": "python-moviepy",
+      "complexity": "beginner",
+      "created": "2026-04-08"
+    },
+    "data-chart-stars": {
+      "path": "examples/data-chart-stars/",
+      "description": "31s narrated chart video: the toolkit's GitHub star history as a line that draws word by word with the narration, then monthly gains as bars lit on cue. Built on lib/components DataChart; data refreshed by scripts/fetch_stars.py",
+      "template": "custom",
+      "stack": "remotion",
+      "complexity": "intermediate",
+      "contributor": "Digital Samba",
+      "created": "2026-11-04",
+      "demo": "https://demos.digitalsamba.com/video/data-chart-stars.mp4"
+    },
+    "toolkit-made-itself": {
+      "path": "examples/toolkit-made-itself/",
+      "description": "93s video about the toolkit made in the toolkit: each stage shown as the real command in the Terminal component, every line from capture/ (pick() fails the bundle if one is missing), the bill measured, the QC finding real; Marilyn narrates through brands/video-toolkit",
+      "template": "custom",
+      "stack": "remotion",
+      "complexity": "intermediate",
+      "contributor": "Digital Samba",
+      "created": "2026-11-12",
+      "demo": "https://www.youtube.com/watch?v=3HjPatdeal4"
+    },
+    "terminal-session": {
+      "path": "examples/terminal-session/",
+      "description": "28s agent CLI session (setting up Modal) drawn by lib/components TerminalSession, with every line kind once: prompt, streamed prose, tool calls, a permission prompt, a question picker, todos, a spinner, a diff, a zoom and a highlight. Four compositions: the Claude Code, Codex and shell skins, and 9:16. No narration; all assets committed",
+      "template": "custom",
+      "stack": "remotion",
+      "complexity": "beginner",
+      "created": "2026-11-15"
+    },
+    "ds-crt-stinger": {
+      "path": "examples/ds-crt-stinger/",
+      "description": "6s brand stinger — LTX-2 crt-terminal LoRA footage + post-processed grunged logo",
+      "template": null,
+      "stack": "ltx2+python-moviepy",
+      "complexity": "intermediate",
+      "created": "2026-04-21"
+    },
+    "sky-blue-short": {
+      "path": "examples/sky-blue-short/",
+      "description": "52s vertical 9:16 'Why is the sky blue?' — concept-explainer-short showcase; all assets committed, re-renders with build.py",
+      "template": "concept-explainer-short",
+      "stack": "python-moviepy",
+      "complexity": "intermediate",
+      "demo": "https://demos.digitalsamba.com/video/short-blue-sky.mp4",
+      "created": "2026-06-10"
+    },
+    "ds-release-649": {
+      "path": "examples/ds-release-649/",
+      "description": "80s synthetic release-notes video for Digital Samba 649: room, dashboard and account-center screens rebuilt from product code and driven by a scripted cursor and camera; a cloned Qwen3 narrator, FLUX.2 portraits",
+      "template": "custom",
+      "stack": "remotion",
+      "complexity": "advanced",
+      "contributor": "Digital Samba",
+      "demo": "https://demos.digitalsamba.com/video/ds-release-649.mp4",
+      "created": "2026-10-21"
+    },
+    "ds-free-schedule-demo": {
+      "path": "examples/ds-free-schedule-demo/",
+      "description": "26s synthetic product demo of scheduling a call in the DS Free account center, with a SoulX Pro narrator tile",
+      "template": "custom",
+      "stack": "remotion",
+      "complexity": "intermediate",
+      "contributor": "Digital Samba",
+      "demo": "https://demos.digitalsamba.com/video/ds-free-schedule-demo.mp4",
+      "created": "2026-10-21"
+    },
+    "blender-disk-panic": {
+      "path": "examples/blender-disk-panic/",
+      "description": "22.5s rigged character short built from one shot spec: 8 shots, 37 beats, cameras checked by geometry, sound on the motion",
+      "complexity": "intermediate",
+      "created": "2026-11-11"
+    },
+    "blender-product-shot": {
+      "path": "examples/blender-product-shot/",
+      "description": "12s product stage from one shot spec, with no character: a picture on a floating card and on a phone, and an imported 3D model, filmed with reveal, orbit and product shots that take their distance from each prop's size",
+      "complexity": "beginner",
+      "created": "2026-11-11"
+    },
+    "blender-ident": {
+      "path": "examples/blender-ident/",
+      "description": "Opening and closing idents from an SVG logo (optional: needs Blender): the mark alone on a dark stage, and the same move on a keycap. A logo prop with parts moved by beats, an ident shot, named sounds on the hit, the last frame checked against the flat mark, 16:9 and 9:16 from one spec",
+      "complexity": "intermediate",
+      "created": "2026-11-16"
+    },
+    "blender-in-remotion": {
+      "path": "examples/blender-in-remotion/",
+      "description": "23.5s Remotion video with Blender elements: a Terminal scene hard-cuts to itself on a 3D laptop and the camera pulls back to the character typing it, then a transparent character acts beside the list of spec beats it is acting, and a title sits behind it with confetti in front",
+      "complexity": "advanced",
+      "created": "2026-11-11"
+    },
+    "blender-kitchen": {
+      "path": "examples/blender-kitchen/",
+      "description": "27.6s film with a fitted character (experimental): Mara, a generated 3D model seated on the rig, comes through a door with a mug, walks a bend, sits, puts the mug down by its handle, opens a laptop and drinks, with the body checked before the render; a second spec plays the toolkit's author in the same kitchen",
+      "complexity": "intermediate",
+      "created": "2026-11-14"
+    },
+    "manim-ident": {
+      "path": "examples/manim-ident/",
+      "description": "Two idents drawn by Manim from a brand's mark.svg (optional: needs Manim), each saying what the toolkit does and ending on the flat mark: /video typed at a caret and folded into the mark, and script to voice to picture to video as one chain of morphs. Sound (key clicks, whooshes, all CC0) is placed from the events the scene writes, each click within a millisecond of its letter. build.py renders an open and a close in 16:9 and 9:16 and adds them to a brand's ident slot",
+      "stack": "manim",
+      "complexity": "intermediate",
+      "created": "2026-11-23"
+    },
+    "manim-diagram": {
+      "path": "examples/manim-diagram/",
+      "description": "19s architecture diagram drawn by Manim on the narration's words (optional: needs Manim): a request path, a cache going in between, a number falling from 400 ms to 90, each step waiting for its cue from a captions file. Renders opaque or transparent for a Remotion scene. Ships the script and word timings, no audio",
+      "stack": "manim",
+      "complexity": "beginner",
+      "created": "2026-11-23"
     }
   },
   "config": {
     "voiceId": "YOUR_VOICE_ID_HERE",
+    "sixtydbVoiceId": null,
     "defaultFps": 30,
     "defaultResolution": {
       "width": 1920,

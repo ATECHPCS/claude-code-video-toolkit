@@ -1,32 +1,45 @@
-# claude-code-video-toolkit
+# Agent Video Toolkit
 
 <p align="center">
-  <img src="assets/banner/toolkit-banner.gif" alt="claude-code-video-toolkit — NARRATE ▸ SCORE ▸ GENERATE ▸ COMPOSE ▸ RENDER" width="960" />
+  <img src="assets/banner/toolkit-banner.gif" alt="Agent Video Toolkit: NARRATE ▸ SCORE ▸ GENERATE ▸ COMPOSE ▸ RENDER" width="960" />
 </p>
 
-[![GitHub release](https://img.shields.io/github/v/release/digitalsamba/claude-code-video-toolkit)](https://github.com/digitalsamba/claude-code-video-toolkit/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/digitalsamba/claude-code-video-toolkit?style=social)](https://github.com/digitalsamba/claude-code-video-toolkit/stargazers)
+[![GitHub release](https://img.shields.io/github/v/release/digitalsamba/agent-video-toolkit)](https://github.com/digitalsamba/agent-video-toolkit/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/digitalsamba/agent-video-toolkit?style=social)](https://github.com/digitalsamba/agent-video-toolkit/stargazers) [![YouTube: subscribe](https://img.shields.io/badge/YouTube-Subscribe-FF0000?logo=youtube&logoColor=white)](https://www.youtube.com/@agentvideotoolkit?sub_confirmation=1)
 
-Tell [Claude Code](https://claude.ai/code) what video you want — it writes the script, generates the voiceover, music, and visuals, and renders the MP4. An AI-native video production workspace: the skills, commands, templates, and tools your AI agent needs to take a video from concept to final render, on open-source models that cost cents (voiceover ~$0.01, AI video clips ~$0.23).
+Tell your agent what video you want, and it makes the whole thing: the script, the voice, the pictures and the render. It works in [Claude Code](https://claude.ai/code), [Codex](docs/codex.md) and [OpenCode](docs/opencode.md), where the agent works in this folder with you. An agent with no terminal can call it as a tool instead: a brief goes in and a checked MP4 comes out ([video jobs](docs/agent-video-jobs.md), experimental).
+
+Formerly **Claude Code Video Toolkit** (`claude-code-video-toolkit`). Old links and clones still work. Created and maintained by [Conal Mullan](https://github.com/ConalMullan).
+
+- **It makes finished videos.** Sprint reviews, product demos, release notes, explainers and Shorts, from a template or from a sentence. The one below is presented by a 3D model of its author, and nobody animated it.
+- **It is mostly free, and it runs on your accounts.** Voice, images, music and video clips come from open models on your own cloud GPU account, for cents: the 90-second video about the toolkit cost $0.33, measured.
+- **It learns, and you can teach it.** When an agent works out how to do something here, the method is written into the docs in the same change, so the next agent starts from it. What you work out can go in the same way.
 
 ## See What It Makes
 
-Every frame below was generated in this workspace — click to watch.
+Every frame below was generated in this workspace. Click one to watch it.
+
+<a href="https://www.youtube.com/watch?v=DnsaPJOhHT8"><img src="assets/readme-thumbs/blender-support.jpg" width="870" alt="Blender support: a 3D model of the toolkit's author presenting at a chalkboard"></a><br>
+**Blender support, presented by a 3D model**: the hall, the light and every move come from one JSON file, checked
+before Blender renders a frame. Blender is optional: nothing else in the toolkit needs it.
+[How it works](docs/blender.md), and what your machine needs.
 
 | | | |
 |:--:|:--:|:--:|
-| <a href="https://demos.digitalsamba.com/video/q2-townhall-longarm-ad.mp4"><img src="assets/readme-thumbs/q2-townhall-longarm-ad.jpg" height="280" alt="Super Bowl-style launch ad"></a> | <a href="https://demos.digitalsamba.com/video/hallucinations_short.mp4"><img src="assets/readme-thumbs/hallucinations-short.jpg" height="280" alt="AI hallucinations explainer short"></a> | <a href="https://demos.digitalsamba.com/video/short-blue-sky.mp4"><img src="assets/readme-thumbs/sky-blue-short.jpg" height="280" alt="Why is the sky blue? short"></a> |
-| **Super Bowl-style launch ad**<br>LTX-2 animated cameo,<br>dramatic AI announcer | **AI hallucinations explainer**<br>9:16 short — Ideogram 4 cards,<br>cloned voice, burned captions | **"Why is the sky blue?"**<br>52s vertical short,<br>~$0.80 in generation |
+| <a href="https://www.youtube.com/watch?v=3HjPatdeal4"><img src="assets/readme-thumbs/made-with-itself.jpg" width="285" alt="Made with itself: the toolkit's own video, made in the toolkit"></a> | <a href="https://demos.digitalsamba.com/video/ds-release-650.mp4"><img src="assets/readme-thumbs/ds-release-650.jpg" width="285" alt="Release-notes video with product UI rebuilt from source"></a> | <a href="https://www.youtube.com/watch?v=CgxzhKQ0Afg"><img src="assets/readme-thumbs/just-a-quick-one.jpg" width="285" alt="Just a Quick One: a 3D character in his kitchen with a mug of tea, and a small computer with a face on the counter"></a> |
+| **Made with itself**<br>the toolkit in 90 seconds,<br>with its measured bill | **Release-notes video**<br>product UI rebuilt from source,<br>no screen recording | **Just a Quick One**<br>the trailer: a 3D character<br>acting from a JSON spec |
 
-More in the [showcase table](#templates) below.
+Every finished example is in the [showcase table](docs/features.md#templates), and new ones land on the [YouTube channel](https://www.youtube.com/@agentvideotoolkit) first ([subscribe](https://www.youtube.com/@agentvideotoolkit?sub_confirmation=1)).
 
 ## Quick Start
 
 ```bash
-git clone https://github.com/digitalsamba/claude-code-video-toolkit.git
-cd claude-code-video-toolkit
-python3 -m pip install -r tools/requirements.txt   # Optional: AI voiceover, image gen, music, moviepy examples
-claude                                              # Open Claude Code in the toolkit
+git clone https://github.com/digitalsamba/agent-video-toolkit.git
+cd agent-video-toolkit
+uv sync   # Optional: AI voiceover, image gen, music, moviepy examples
+claude    # Open Claude Code in the toolkit
 ```
+
+> Python dependencies are managed with [uv](https://docs.astral.sh/uv/) — `uv sync` creates `.venv/` and installs everything from the lockfile in seconds. No uv yet? `curl -LsSf https://astral.sh/uv/install.sh | sh` (macOS/Linux) or `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"` (Windows).
 
 Then in Claude Code:
 
@@ -39,7 +52,7 @@ Then in Claude Code:
 
 **What's free:** The toolkit leans heavily on open-source AI models — voiceovers (Qwen3-TTS), image generation (FLUX.2), music (ACE-Step), and more. You deploy them to your own cloud GPU account and run them at cost. Cloudflare R2 has a generous free tier (10GB, zero egress), and Modal gives $30/month free compute on the Starter plan — more than enough for a few 5-minute videos a month.
 
-**Requirements:** [Node.js](https://nodejs.org/) 18+ and [Claude Code](https://docs.anthropic.com/en/docs/claude-code). Python 3.9+ recommended for AI tools. FFmpeg optional.
+**Requirements:** [Node.js](https://nodejs.org/) 22+ (24 LTS recommended) and [Claude Code](https://docs.anthropic.com/en/docs/claude-code). [uv](https://docs.astral.sh/uv/) recommended for the AI tools (it installs Python 3.10+ for you). FFmpeg optional.
 
 > **Want to skip setup and just render something?**
 > ```bash
@@ -48,6 +61,15 @@ Then in Claude Code:
 > No API keys needed — outputs an MP4 immediately.
 
 ---
+
+## What's in it
+
+- **Templates** for sprint reviews, product demos, release notes, tutorials, vertical explainers and a presenter at a chalkboard.
+- **Skills** that teach the agent each craft: Remotion, voice, music, image and video models, design for video, 3D in Blender.
+- **Tools** for voiceover, music, images, captions, loudness and picture checks, vertical cut-downs and publishing to YouTube.
+- **Brands** that carry your colours, fonts and voice into every video.
+
+The full list, with every command, tool and example, is in [docs/features.md](docs/features.md).
 
 ## A Note from the Author *(not AI-generated)*
 
@@ -63,269 +85,9 @@ Then in Claude Code:
 >
 > My motto: **Be brave. Experiment.** And please share any videos you create or ideas you have back with the project — it helps me keep improving this toolkit for everyone.
 
-## Features
-
-### Skills
-
-Claude Code has deep knowledge in:
-
-| Skill | Description |
-|-------|-------------|
-| **remotion** | React-based video framework — compositions, animations, rendering |
-| **elevenlabs** | AI audio — text-to-speech, voice cloning, music, sound effects |
-| **ffmpeg** | Media processing — format conversion, compression, resizing |
-| **playwright-recording** | Browser automation — record demos as video |
-| **frontend-design** | Visual design refinement for distinctive, production-grade aesthetics |
-| **qwen-edit** | AI image editing — prompting patterns and best practices |
-| **ideogram4** | AI image generation with best-in-class in-image text — title cards, thumbnails, exact brand colors |
-| **acestep** | AI music generation — prompts, lyrics, scene presets, video integration |
-| **ltx2** | AI video generation — text-to-video, image-to-video clips, prompting guide |
-| **moviepy** | Python video composition — overlay text on LTX-2/SadTalker output, build.py-style projects |
-| **runpod** | Cloud GPU — setup, Docker images, endpoint management, costs |
-
-> The always-current catalog of skills, commands, tools, and templates lives in [`_internal/toolkit-registry.json`](_internal/toolkit-registry.json).
-
-### Commands
-
-| Command | Description |
-|---------|-------------|
-| `/setup` | First-time setup — cloud GPU, file transfer, voice, prerequisites |
-| `/video` | Video projects — list, resume, or create new |
-| `/scene-review` | Scene-by-scene review in Remotion Studio |
-| `/design` | Focused design refinement session for a scene |
-| `/brand` | Brand profiles — list, edit, or create new |
-| `/template` | List available templates or create new ones |
-| `/skills` | List installed skills or create new ones |
-| `/contribute` | Share improvements — issues, PRs, examples |
-| `/record-demo` | Record browser interactions with Playwright |
-| `/generate-voiceover` | Generate AI voiceover from a script |
-| `/redub` | Redub existing video with a different voice |
-| `/voice-clone` | Record, test, and save a cloned voice to a brand |
-| `/publish` | Publish a finished video to YouTube (metadata auto-filled from `project.json`) |
-| `/versions` | Check dependency versions and toolkit updates |
-
-> **Note:** After creating or modifying commands/skills, restart Claude Code to load changes.
-
-### Templates
-
-Pre-built video structures in `templates/`:
-
-- **sprint-review** — Sprint review videos with demos, stats, and voiceover
-- **sprint-review-v2** — Composable scene-based sprint review with modular architecture
-- **product-demo** — Marketing videos with dark tech aesthetic, stats, CTA
-- **concept-explainer-short** — 9:16 vertical TikTok/Reels/Shorts explainers (Python/moviepy, no Remotion)
-
-See `examples/` for finished projects you can learn from (newest first — scroll down to watch the toolkit evolve in reverse):
-
-| Date | Demo | Description |
-|------|------|-------------|
-| 2026-06-09 | [hallucinations-short](https://demos.digitalsamba.com/video/hallucinations_short.mp4) | 3:41 vertical explainer on AI hallucinations — Ideogram 4 cards, LTX-2 b-roll, burned karaoke captions, Qwen3-TTS voice *clone* (reference sample from [Pixabay](https://pixabay.com/sound-effects/search/voice%20overs/)) |
-| 2026-06-09 | [sky-blue-short](https://demos.digitalsamba.com/video/short-blue-sky.mp4) | 52s "Why is the sky blue?" — concept-explainer-short template showcase (`examples/sky-blue-short`), stock Qwen3-TTS voice |
-| 2026-04-08 | [q2-townhall-stars](https://demos.digitalsamba.com/video/q2-townhall-stars.mp4) | GitHub star history time-lapse with animated chart and deadpan-to-excited commentary |
-| 2026-04-08 | [q2-townhall-longarm-ad](https://demos.digitalsamba.com/video/q2-townhall-longarm-ad.mp4) | Super Bowl-style launch ad with dramatic Qwen3-TTS announcer and LTX-2 animated Lugh cameo |
-| 2026-03-15 | [the-space-between](https://demos.digitalsamba.com/video/the-space-between.mp4) | AI-generated video essay — flux2 avatar, Qwen3-TTS voice, SadTalker animation |
-| 2026-02-23 | [cortina](https://demos.digitalsamba.com/video/sprint-review.mp4) | Mobile platforms sprint review |
-| 2026-01-25 | [schlumbergera](https://demos.digitalsamba.com/video/schlumbergera.mp4) | Android sprint review video |
-| 2026-01-22 | [ds-remote-mcp](https://demos.digitalsamba.com/video/ds-remote-mcp.mp4) | Remote MCP server demo *(the jazz background music is a joke)* |
-| 2025-12-10 | [digital-samba-skill-demo](https://demos.digitalsamba.com/video/digital-samba-skill-demo.mp4) | Product demo showcasing Claude Code skill |
-| 2025-12-05 | [sprint-review-cho-oyu](https://demos.digitalsamba.com/sprint-review-cho-oyu.mp4) | iOS sprint review with demos |
-
-### Scene Transitions
-
-The toolkit includes a transitions library for scene-to-scene effects:
-
-| Transition | Description |
-|------------|-------------|
-| `glitch()` | Digital distortion with RGB shift |
-| `rgbSplit()` | Chromatic aberration effect |
-| `zoomBlur()` | Radial motion blur |
-| `lightLeak()` | Cinematic lens flare |
-| `clockWipe()` | Radial sweep reveal |
-| `pixelate()` | Digital mosaic dissolution |
-| `checkerboard()` | Grid-based reveal (9 patterns) |
-
-Plus official Remotion transitions: `slide()`, `fade()`, `wipe()`, `flip()`
-
-Preview all transitions:
-```bash
-cd showcase/transitions && npm install && npm run studio
-```
-
-See [lib/transitions/README.md](lib/transitions/README.md) for full documentation.
-
-### Brand Profiles
-
-Define visual identity in `brands/`. When you create a project with `/video`, the brand's colors, fonts, and styling are automatically applied.
-
-```
-brands/my-brand/
-├── brand.json    # Colors, fonts, typography
-├── voice.json    # ElevenLabs voice settings
-└── assets/       # Logo, backgrounds
-```
-
-Included brands: `default`, `digital-samba`
-
-Create your own with `/brand`.
-
-### Project Management System
-
-Video projects are tracked through a multi-session lifecycle:
-
-```
-planning → assets → review → audio → editing → rendering → complete
-```
-
-Each project has a `project.json` that tracks:
-- **Scenes** — What to show, asset status, visual types
-- **Audio** — Voiceover and music status
-- **Sessions** — Work history across Claude Code sessions
-- **Phase** — Current stage in the workflow
-
-The system automatically reconciles intent (what you planned) with reality (what files exist), and generates a `CLAUDE.md` per project for instant context when resuming.
-
-See [lib/project/README.md](lib/project/README.md) for schema details, scene status tracking, and filesystem reconciliation logic.
-
-### Python Tools
-
-Audio, video, and image tools in `tools/`:
-
-```bash
-# AI voiceover — ElevenLabs or self-hosted Qwen3-TTS (9 voices + cloning)
-python tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json
-
-# AI music (ACE-Step — free cloud API)
-python tools/music_gen.py --preset corporate-bg --duration 120 --output music.mp3
-
-# AI image generation (FLUX.2) and editing (Qwen-Image-Edit)
-python tools/flux2.py --preset title-bg --brand digital-samba --cloud modal
-python tools/image_edit.py --input photo.jpg --prompt "Add sunglasses" --cloud modal
-
-# AI video generation (LTX-2.3 — text-to-video, image-to-video)
-python tools/ltx2.py --prompt "A sunset over the ocean, cinematic" --cloud modal
-
-# Talking head from a portrait + audio (SadTalker)
-python tools/sadtalker.py --image portrait.png --audio voiceover.mp3 --output talking.mp4 --cloud modal
-```
-
-<details>
-<summary><strong>All tools</strong> — sound effects, redub, upscaling, watermark removal, NotebookLM rebranding, in-image text…</summary>
-
-```bash
-# Generate voiceover (ElevenLabs)
-python tools/voiceover.py --script script.md --output voiceover.mp3
-
-# Generate voiceover (Qwen3-TTS — self-hosted, cheaper alternative)
-python tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json
-python tools/qwen3_tts.py --text "Hello world" --tone warm --output hello.mp3
-
-# Generate background music (ElevenLabs)
-python tools/music.py --prompt "Upbeat corporate" --duration 120 --output music.mp3
-
-# Generate background music (ACE-Step — free cloud API, XL Turbo 4B model)
-python tools/music_gen.py --preset corporate-bg --duration 120 --output music.mp3
-python tools/music_gen.py --prompt "Dramatic cinematic" --duration 30 --bpm 90 --key "D Minor" --output reveal.mp3
-python tools/music_gen.py --prompt "Upbeat indie rock" --duration 60 --variations 4 --output intro.mp3
-
-# Generate sound effects
-python tools/sfx.py --preset whoosh --output sfx.mp3
-
-# Redub video with different voice
-python tools/redub.py --input video.mp4 --voice-id VOICE_ID --output dubbed.mp4
-
-# Add background music to existing video
-python tools/addmusic.py --input video.mp4 --prompt "Subtle ambient" --output output.mp4
-
-# Rebrand NotebookLM videos (trim outro, add your logo/URL)
-python tools/notebooklm_brand.py --input video.mp4 --logo logo.png --url "mysite.com" --output branded.mp4
-
-# AI image editing (style transfer, backgrounds, custom prompts)
-python tools/image_edit.py --input photo.jpg --style cyberpunk --cloud modal
-python tools/image_edit.py --input photo.jpg --prompt "Add sunglasses" --cloud modal
-
-# AI image upscaling (2x/4x)
-python tools/upscale.py --input photo.jpg --output photo_4x.png --cloud modal
-
-# Remove watermarks (requires cloud GPU)
-python tools/dewatermark.py --input video.mp4 --preset sora --output clean.mp4 --cloud modal
-
-# Locate watermark coordinates
-python tools/locate_watermark.py --input video.mp4 --grid --output-dir ./review/
-
-# Generate talking head video from image + audio (SadTalker)
-python tools/sadtalker.py --image portrait.png --audio voiceover.mp3 --output talking.mp4 --cloud modal
-
-# AI image generation (FLUX.2 Klein 4B — text-to-image + editing)
-python tools/flux2.py --prompt "A sunset over mountains" --cloud modal
-python tools/flux2.py --preset title-bg --brand digital-samba --cloud modal
-python tools/flux2.py --list-presets
-
-# AI video generation (LTX-2.3 22B — text-to-video + image-to-video)
-python tools/ltx2.py --prompt "A sunset over the ocean, cinematic" --cloud modal
-python tools/ltx2.py --prompt "Gentle camera drift" --input photo.jpg --cloud modal
-
-# Publish a finished render to YouTube (OAuth 2.0 + Data API v3) — contributed by @dascope (#29)
-python tools/youtube_upload.py --auth                                   # one-time browser login
-python tools/youtube_upload.py --video out/video.mp4 --title "My video" --privacy private --json-out
-```
-</details>
-
-
-**Tool Categories:**
-
-| Type | Tools | Purpose |
-|------|-------|---------|
-| **Project** | voiceover, music, music_gen, sfx | Used during video creation workflow |
-| **Utility** | redub, addmusic, notebooklm_brand, locate_watermark | Quick transformations, no project needed |
-| **Cloud GPU** | image_edit, upscale, dewatermark, sadtalker, qwen3_tts, flux2, music_gen, ltx2 | AI processing via Modal or RunPod |
-| **Publishing** | youtube_upload | Upload a finished render to YouTube (or use `/publish`) |
-
-### Cloud GPU (Modal + RunPod)
-
-8 AI tools run on cloud GPUs. Use `--cloud modal` (recommended) or `--cloud runpod` on any tool.
-
-| Tool | What It Does | Est. Cost |
-|------|--------------|-----------|
-| `qwen3_tts` | AI text-to-speech (9 speakers, voice cloning) | ~$0.01 |
-| `flux2` | AI image generation & editing | ~$0.02 |
-| `image_edit` | AI image editing & style transfer | ~$0.03 |
-| `upscale` | AI image upscaling (2x/4x) | ~$0.01 |
-| `music_gen` | AI music generation (8 scene presets) | Free (acemusic) / ~$0.05 (self-hosted) |
-| `sadtalker` | Talking head video from portrait + audio | ~$0.10 |
-| `ltx2` | AI video generation (text-to-video, image-to-video) | ~$0.23 |
-| `dewatermark` | Video watermark removal | ~$0.10 |
-
-**Modal (recommended):** Each tool deploys from `docker/modal-*/app.py` — Modal builds and hosts the containers. $30/month free compute on the Starter plan, typical usage is $1-2/month. Run `/setup` to deploy all tools automatically.
-
-**RunPod (alternative):** Uses pre-built Docker images from `ghcr.io/conalmullan/video-toolkit-*`. Pay-per-second, no minimums. Run `python3 tools/<tool>.py --setup` to create endpoints.
-
-See [docs/modal-setup.md](docs/modal-setup.md) and [docs/runpod-setup.md](docs/runpod-setup.md) for details.
-
-## Project Structure
-
-```
-claude-code-video-toolkit/
-├── .claude/
-│   ├── skills/          # Domain knowledge for Claude
-│   └── commands/        # Slash commands (/video, /brand, etc.)
-├── lib/                 # Shared components, theme system, utilities
-│   ├── components/      # Reusable video components (11 components)
-│   ├── transitions/     # Scene transition effects (7 custom + 4 official)
-│   ├── theme/           # ThemeProvider, useTheme
-│   └── project/         # Multi-session project system
-├── tools/               # Python CLI tools
-├── templates/           # Video templates
-├── brands/              # Brand profiles
-├── projects/            # Your video projects (gitignored)
-├── examples/            # Curated showcase projects with finished videos
-├── assets/              # Shared assets
-├── playwright/          # Recording infrastructure
-├── docs/                # Documentation
-└── _internal/           # Toolkit metadata & roadmap
-```
-
 ## Documentation
 
+- [Everything in the toolkit](docs/features.md): skills, commands, templates, tools, the showcase table and the project layout
 - [Getting Started](docs/getting-started.md)
 - [Modal Setup](docs/modal-setup.md) — Cloud GPU with Modal (recommended)
 - [RunPod Setup](docs/runpod-setup.md) — Cloud GPU with RunPod (alternative)
@@ -333,6 +95,15 @@ claude-code-video-toolkit/
 - [Creating Brands](docs/creating-brands.md)
 - [Project System](lib/project/README.md) — Multi-session lifecycle, schema, reconciliation
 - [Optional Components](docs/optional-components.md) — Local GPU tools setup
+- [Blender](docs/blender.md): 3D shot specs (optional), with a page for each kind of work in `docs/blender/`: setup, what your machine needs, timings, what it has been run on, and how a character film is made over several sessions
+- [Voiceover](docs/voiceover.md): ElevenLabs, Qwen3-TTS and 60db, and fixing a cloned voice that is flat or rushed
+- [Timing](docs/timing.md): word budgets, scene durations, TTS drift and audio-anchored timelines
+- [QC](docs/qc.md): what `qc.py` checks before and after a render, loudness, and sound effects placed on movement
+- [Captions](docs/captions.md): burned word captions, SRT and VTT
+- [Image Tools](docs/image-tools.md): cloud GPU providers, FLUX.2 or Ideogram 4, image editing, upscaling, watermark removal
+- [Music and Sound](docs/music-and-sound.md): ACE-Step music, choosing a take, ducking under speech, stock sound effects
+- [Reusing a Video](docs/repurposing.md): cut-downs to 9:16 and 1:1, transcript highlights, redub, NotebookLM branding
+- [Agent Video Jobs](docs/agent-video-jobs.md) — Brief in, MP4 out for any agent: `video_job.py` submit/status/result, the MCP server, and the `skills/video-toolkit/` skill for OpenClaw, Codex, Hermes and friends
 - [Toolkit Development](_internal/ROADMAP.md) — Roadmap, backlog, changelog
 
 ## Video Workflow
@@ -345,7 +116,7 @@ claude-code-video-toolkit/
 2. **Review script** — Edit `VOICEOVER-SCRIPT.md` to plan content and assets
 3. **Gather assets** — Record demos with `/record-demo` or add external videos
 4. **Scene review** — Run `/scene-review` to verify visuals in Remotion Studio
-5. **Design refinement** — Use `/design` to improve slide visuals with the frontend-design skill
+5. **Design** — `/video` sets the design direction before scenes are built; `/design` changes it, refines a scene with `video-design`, or critiques the render
 6. **Generate audio** — AI voiceover with `/generate-voiceover`
 7. **Configure** — Update config file with asset paths and timing
 8. **Preview** — `npm run studio` for live preview
@@ -357,14 +128,65 @@ claude-code-video-toolkit/
 The toolkit is built for Claude Code, but an experimental migration script installs its skills and workflows for [Codex](https://openai.com/codex/) and generates an `AGENTS.md` block from `CLAUDE.md`:
 
 ```bash
-python3 scripts/migrate_to_codex.py --force
+uv run scripts/migrate_to_codex.py --force
 ```
 
-See [docs/codex.md](docs/codex.md) for what it installs, how the `AGENTS.md` block is managed, and how to remove it. Contributed by [@kimhoontae-gogo](https://github.com/kimhoontae-gogo) in [#16](https://github.com/digitalsamba/claude-code-video-toolkit/pull/16).
+See [docs/codex.md](docs/codex.md) for what it installs, how the `AGENTS.md` block is managed, and how to remove it. Contributed by [@kimhoontae-gogo](https://github.com/kimhoontae-gogo) in [#16](https://github.com/digitalsamba/agent-video-toolkit/pull/16).
+
+## Using with Kiro CLI
+
+A sibling migration script installs the toolkit's skills and workflows for [Kiro CLI](https://kiro.dev/) — `/video`, `/setup`, etc. work as slash commands, from any directory:
+
+```bash
+uv run scripts/migrate_to_kiro.py --force
+```
+
+See [docs/kiro.md](docs/kiro.md) for what it installs, how it achieves Claude Code-parity, and how to remove it.
+
+## Using with OpenCode
+
+[OpenCode](https://opencode.ai/) can write an explainer spec and call the toolkit's video job tools over MCP. The [OpenCode setup guide](docs/opencode.md) shows how to estimate and inspect jobs using an open-weights model.
+
+## Design sources
+
+**Plug in your own design skill, or use ours.** `/design` and `/scene-review` take their visual direction from the
+source you choose, then apply the toolkit's own video rules (`video-design`) and critique the render from a contact
+sheet. The choice is saved per project; nothing here depends on one particular skill.
+
+| Source | What it's good for | Install |
+|--------|--------------------|---------|
+| Ours (default) | `video-design`'s act palettes and rules, with your brand's colours and fonts | Nothing to install |
+| [taste-skill](https://github.com/Leonxlnx/taste-skill) (recommended plug-in) | Dealt directions and palettes from 247 studied sites, measured house rules, a juror's critique (MIT) | `/plugin marketplace add Leonxlnx/taste-skill` then `/plugin install taste-skill@taste-skill` |
+| [frontend-design](https://github.com/anthropics/skills) | Anthropic's general visual direction for interfaces (written for web pages) | See the anthropics/skills README |
+
+Bring your own: any design skill works if it can fill `design.md` (palette per act, ink, one accent, type).
+To list one here, open an issue with a link, its licence, and a contact sheet of `examples/data-chart-stars`
+restyled with it. See [`.claude/skills/video-design/sources.md`](.claude/skills/video-design/sources.md).
+
+## Community add-ons
+
+Projects built on or around the toolkit that live in their own repos — typically because they need
+software or a service we can't bundle. We haven't reviewed them; check each project's README.
+
+| Add-on | What it does | Needs |
+|--------|--------------|-------|
+| [VOICEPEAK for voiceover.py](https://github.com/fialuxe/claude-code-video-toolkit-expand-ja-voicepeak/) | Offline Japanese TTS provider (patches `voiceover.py`) | VOICEPEAK (paid, local) |
+| [arkiv](https://github.com/vulture-s/arkiv) | Natural-language search (EN/中文/日本語) over your own footage archive, returning scenes with start/end timecodes to use as a template's `videoFile` | A local arkiv instance (source-available, PolyForm Perimeter) |
+| [Upload-Post publishing](https://github.com/Upload-Post/claude-code-video-toolkit-upload-post) | Publish a rendered video to TikTok, Instagram, YouTube, LinkedIn, Facebook, X, Threads, Pinterest and Bluesky via a `/publish-social` command | An Upload-Post account and API key (hosted, free plan available) |
+| [CommentKeyword comment-to-DM](https://github.com/commentkeyword/agent-toolkit/tree/main/integrations/claude-code-video-toolkit) | Sets up the Instagram auto-DM behind a video's "Comment KEYWORD" CTA, armed for the next post, via a `/comment-dm` command | A CommentKeyword account and API token (hosted, free plan available; Instagram only) |
+| [easybrandkit](https://github.com/EminBudak/easybrandkit) | Reads a live site's logo, colors and fonts into a BRAND.md that `/brand` can start from | Node 22 and Chrome, Chromium, Edge or Brave |
+| [Caption Pace](https://github.com/jsksjosk199-lang/caption-pace) | Checks the SRT and WebVTT files `captions.py` exports for reading speed, time on screen and overlaps, and writes one HTML report to pass on | Python 3.10 or later (MIT, runs offline) |
+
+To be listed, open an issue with a link and a one-line description. Integrations that need a
+hosted third-party service live here rather than in the toolkit itself — see
+[CONTRIBUTING.md](CONTRIBUTING.md) for why, and for how the few exceptions came about.
 
 ## Contributing
 
-Contributions welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+The toolkit gets better by being used. If you work something out (a template, a fix, a Blender set, a way of
+prompting a model that holds up), send it in with the method written down beside it, so every user's agent knows
+it too. Run `/contribute` in Claude Code, or see [CONTRIBUTING.md](CONTRIBUTING.md). Videos you make are welcome in
+[Show and tell](https://github.com/digitalsamba/agent-video-toolkit/discussions/categories/show-and-tell).
 
 ## License
 

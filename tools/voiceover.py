@@ -4,27 +4,30 @@ Generate voiceover audio using ElevenLabs or Qwen3-TTS.
 
 Usage:
     # From script file (ElevenLabs, default)
-    python tools/voiceover.py --script VOICEOVER-SCRIPT.md --output public/audio/voiceover.mp3
+    uv run tools/voiceover.py --script VOICEOVER-SCRIPT.md --output public/audio/voiceover.mp3
 
     # From stdin (for AI piping)
-    echo "Hello world" | python tools/voiceover.py --output voiceover.mp3
+    echo "Hello world" | uv run tools/voiceover.py --output voiceover.mp3
 
     # With custom voice
-    python tools/voiceover.py --script script.txt --voice-id ABC123 --output out.mp3
+    uv run tools/voiceover.py --script script.txt --voice-id ABC123 --output out.mp3
+
+    # Eleven v4 (most expressive; Text to Dialogue API, stability + similarity only)
+    uv run tools/voiceover.py --model eleven_v4 --scene-dir public/audio/scenes --json
 
     # JSON output for machine parsing
-    python tools/voiceover.py --script script.txt --output out.mp3 --json
+    uv run tools/voiceover.py --script script.txt --output out.mp3 --json
 
     # Per-scene generation (recommended)
-    python tools/voiceover.py --scene-dir public/audio/scenes --json
+    uv run tools/voiceover.py --scene-dir public/audio/scenes --json
 
     # With concat for SadTalker narrator
-    python tools/voiceover.py --scene-dir public/audio/scenes --concat public/audio/voiceover-concat.mp3
+    uv run tools/voiceover.py --scene-dir public/audio/scenes --concat public/audio/voiceover-concat.mp3
 
     # Using Qwen3-TTS provider
-    python tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json
-    python tools/voiceover.py --provider qwen3 --tone warm --scene-dir public/audio/scenes --json
-    python tools/voiceover.py --provider qwen3 --instruct "Speak warmly" --script script.txt --output out.mp3
+    uv run tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json
+    uv run tools/voiceover.py --provider qwen3 --tone warm --scene-dir public/audio/scenes --json
+    uv run tools/voiceover.py --provider qwen3 --instruct "Speak warmly" --script script.txt --output out.mp3
 """
 from __future__ import annotations
 
@@ -38,7 +41,77 @@ from dotenv import load_dotenv
 
 # Add parent to path for local imports
 sys.path.insert(0, str(Path(__file__).parent))
-from config import get_brand_dir, get_elevenlabs_api_key, get_voice_id, load_brand_voice_config
+from config import (
+    get_brand_dir,
+    get_elevenlabs_api_key,
+    get_sixtydb_api_key,
+    get_sixtydb_voice_id,
+    get_voice_id,
+    load_brand_voice_config,
+)
+from media_spend import record_tts
+from win_encoding import ensure_utf8_output
+
+# ElevenLabs model ids the CLIs accept (voiceover/redub TTS, redub/align_captions
+# STT). Deprecated ids stay valid so existing scripts keep parsing;
+# resolve_model_id() maps them and prints one note on stderr.
+ELEVENLABS_TTS_MODELS = [
+    "eleven_multilingual_v2",
+    "eleven_flash_v2_5",
+    "eleven_v3",
+    "eleven_v4",
+    "eleven_turbo_v2_5",  # deprecated
+]
+ELEVENLABS_STT_MODELS = [
+    "scribe_v2",
+    "scribe_v1",  # deprecated
+    "scribe_v1_experimental",  # deprecated
+]
+DEPRECATED_MODEL_IDS = {
+    # id: (id actually sent, note printed once)
+    "eleven_turbo_v2_5": (
+        "eleven_flash_v2_5",
+        "eleven_turbo_v2_5 is deprecated by ElevenLabs; using eleven_flash_v2_5 "
+        "(https://elevenlabs.io/docs/overview/models#deprecated-models)",
+    ),
+    "scribe_v1": (
+        "scribe_v1",
+        "scribe_v1 is deprecated by ElevenLabs, with removal announced for 2026-07-09; "
+        "still using it, but switch to scribe_v2 (https://elevenlabs.io/docs/changelog/2026/6/8)",
+    ),
+    "scribe_v1_experimental": (
+        "scribe_v2",
+        "scribe_v1_experimental was a preview of the deprecated scribe_v1; using scribe_v2 "
+        "(https://elevenlabs.io/docs/overview/models#deprecated-models)",
+    ),
+}
+_deprecation_noted: set[str] = set()
+
+
+class UrlSafeHelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """Wrap --help text without splitting URLs at hyphens or mid-word."""
+
+    def _split_lines(self, text, width):
+        import textwrap
+
+        text = self._whitespace_matcher.sub(" ", text).strip()
+        return textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False)
+
+
+def resolve_model_id(model_id: str) -> str:
+    """Return the ElevenLabs model id to send for one given on the command line.
+
+    A deprecated id prints a note on stderr (once per process) and comes back as
+    its replacement, or unchanged while ElevenLabs still serves it. Any other id
+    comes back unchanged.
+    """
+    if model_id not in DEPRECATED_MODEL_IDS:
+        return model_id
+    sent, note = DEPRECATED_MODEL_IDS[model_id]
+    if model_id not in _deprecation_noted:
+        print(f"Note: {note}", file=sys.stderr)
+        _deprecation_noted.add(model_id)
+    return sent
 
 
 def _get_elevenlabs_imports():
@@ -54,11 +127,11 @@ def _get_elevenlabs_imports():
             "You have 3 options:\n"
             "\n"
             "  1. Install ElevenLabs:\n"
-            "     pip install elevenlabs\n"
+            "     uv sync\n"
             "\n"
             "  2. Use Qwen3-TTS instead (free, self-hosted):\n"
-            "     python3 tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json\n"
-            "     (Requires RunPod account — run: python3 tools/qwen3_tts.py --setup)\n"
+            "     uv run tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json\n"
+            "     (Requires RunPod account — run: uv run tools/qwen3_tts.py --setup)\n"
             "\n"
             "  3. Skip voiceover entirely:\n"
             "     Videos render fine without audio. Add voiceover later when ready.",
@@ -70,17 +143,18 @@ def _get_elevenlabs_imports():
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Generate voiceover using ElevenLabs or Qwen3-TTS",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=UrlSafeHelpFormatter,
         epilog="""
 Examples:
   # ElevenLabs (default)
-  python tools/voiceover.py --script VOICEOVER-SCRIPT.md --output public/audio/voiceover.mp3
-  python tools/voiceover.py --scene-dir public/audio/scenes --json
+  uv run tools/voiceover.py --script VOICEOVER-SCRIPT.md --output public/audio/voiceover.mp3
+  uv run tools/voiceover.py --scene-dir public/audio/scenes --json
+  uv run tools/voiceover.py --model eleven_v4 --scene-dir public/audio/scenes --json
 
   # Qwen3-TTS
-  python tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json
-  python tools/voiceover.py --provider qwen3 --tone warm --scene-dir public/audio/scenes --json
-  python tools/voiceover.py --provider qwen3 --instruct "Speak warmly" --script script.txt --output out.mp3
+  uv run tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json
+  uv run tools/voiceover.py --provider qwen3 --tone warm --scene-dir public/audio/scenes --json
+  uv run tools/voiceover.py --provider qwen3 --instruct "Speak warmly" --script script.txt --output out.mp3
         """,
     )
     parser.add_argument(
@@ -111,7 +185,7 @@ Examples:
         "--provider",
         type=str,
         default="elevenlabs",
-        choices=["elevenlabs", "qwen3"],
+        choices=["elevenlabs", "qwen3", "60db"],
         help="TTS provider (default: elevenlabs)",
     )
 
@@ -127,8 +201,13 @@ Examples:
         "-m",
         type=str,
         default="eleven_multilingual_v2",
-        choices=["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_v3"],
-        help="ElevenLabs model (default: eleven_multilingual_v2). eleven_v3 is alpha.",
+        choices=ELEVENLABS_TTS_MODELS,
+        help="ElevenLabs model (default: eleven_multilingual_v2). eleven_v4, released "
+             "2026-09-28 (https://elevenlabs.io/docs/changelog/2026/9/28), is the most "
+             "expressive: it runs on the Text to Dialogue API and takes stability + "
+             "similarity only, no style/speed/SSML. eleven_turbo_v2_5 is deprecated: "
+             "accepted with a warning and sent as eleven_flash_v2_5 "
+             "(https://elevenlabs.io/docs/overview/models#deprecated-models).",
     )
     parser.add_argument(
         "--stability",
@@ -155,12 +234,28 @@ Examples:
         help="Speech speed multiplier (default: 1.0)",
     )
 
+    # 60db-specific options (stability/similarity/speed are shared, on the 0-1 scale)
+    parser.add_argument(
+        "--transport",
+        type=str,
+        default="synthesize",
+        choices=["synthesize", "stream", "websocket"],
+        help="60db API transport (default: synthesize)",
+    )
+    parser.add_argument(
+        "--no-enhance",
+        dest="enhance",
+        action="store_false",
+        help="Disable 60db audio enhancement (on by default)",
+    )
+    parser.set_defaults(enhance=True)
+
     # Qwen3-TTS-specific options
     parser.add_argument(
         "--speaker",
         type=str,
         default="Ryan",
-        help="Qwen3-TTS speaker name (default: Ryan). Use 'python tools/qwen3_tts.py --list-voices' to see options.",
+        help="Qwen3-TTS speaker name (default: Ryan). Use 'uv run tools/qwen3_tts.py --list-voices' to see options.",
     )
     parser.add_argument(
         "--language",
@@ -177,7 +272,7 @@ Examples:
     parser.add_argument(
         "--tone",
         type=str,
-        help="Qwen3-TTS tone preset (e.g., 'warm', 'professional'). See 'python tools/qwen3_tts.py --list-tones'.",
+        help="Qwen3-TTS tone preset (e.g., 'warm', 'professional'). See 'uv run tools/qwen3_tts.py --list-tones'.",
     )
     parser.add_argument(
         "--ref-audio",
@@ -215,6 +310,12 @@ Examples:
         type=str,
         help="Brand name to load voice config from (e.g., 'default', 'digital-samba')",
     )
+    parser.add_argument(
+        "--voice",
+        type=str,
+        help="With --brand: which of the brand's voices (its voice.json 'voices' map) to use; "
+        "default is the brand's 'default' voice",
+    )
 
     # Common options
     parser.add_argument(
@@ -226,6 +327,13 @@ Examples:
              "Results always include wpm + a pacing label for QC.",
     )
     parser.add_argument(
+        "--min-tempo",
+        type=float,
+        default=None,
+        help="Stretch floor for --max-wpm (default 0.85, lowest 0.7). Lower it "
+             "when a voice still lands over target after the clamp.",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Output result as JSON (for machine parsing)",
@@ -235,7 +343,34 @@ Examples:
         action="store_true",
         help="Show what would be done without making API calls",
     )
+    parser.add_argument(
+        "--progress",
+        choices=["human", "json"],
+        default=None,
+        help="Qwen3 only: relay the cloud call's progress on stderr, including its "
+             "'cost' event (json: one JSON line per event, for agents and job runners)",
+    )
     return parser.parse_args()
+
+
+def _progress_reporter(args):
+    """A cloud_gpu ProgressReporter when --progress is set, else None (quiet, as before)."""
+    if not getattr(args, "progress", None):
+        return None
+    from cloud_gpu import ProgressReporter
+    return ProgressReporter(mode=args.progress)
+
+
+def warn_copy(script: str, where: str) -> None:
+    """Narration is heard and usually burned as captions: flag dashes and stock AI phrasing (tools/copy_lint.py)
+    before paying to voice it. A warning, not a refusal: a dash can be a deliberate pause."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from copy_lint import lint_text
+    except ImportError:
+        return
+    for m, why in lint_text(script):
+        print(f"Copy lint ({where}): '{m}' is {why}", file=sys.stderr)
 
 
 def read_script(script_path: str | None) -> str:
@@ -275,6 +410,158 @@ def get_audio_duration(file_path: str) -> float | None:
     return None
 
 
+# Eleven v4 is generated through the Text to Dialogue API (one input, the chosen
+# voice). It takes only stability + similarity — no style, speed or SSML — and is
+# reliable up to ~2,000 chars per request, so longer text is chunked.
+DIALOGUE_MAX_CHARS = 2000
+_dialogue_settings_warned = False
+
+
+def is_dialogue_model(model: str) -> bool:
+    """True for ElevenLabs models generated via Text to Dialogue, not Text to Speech."""
+    return model.startswith("eleven_v4")
+
+
+def warn_dialogue_ignored_settings(model: str, style: float, speed: float) -> None:
+    """Warn once (stderr) when style/speed are set for a model that ignores them."""
+    global _dialogue_settings_warned
+    ignored = []
+    if style:
+        ignored.append(f"style={style}")
+    if speed != 1.0:
+        ignored.append(f"speed={speed}")
+    if ignored and not _dialogue_settings_warned:
+        print(
+            f"Note: {model} uses only stability + similarity; ignoring {', '.join(ignored)}.",
+            file=sys.stderr,
+        )
+        _dialogue_settings_warned = True
+
+
+def split_dialogue_text(text: str, limit: int = DIALOGUE_MAX_CHARS) -> list[str]:
+    """Split text into chunks of at most `limit` chars, on sentence boundaries where possible."""
+    import re
+
+    text = text.strip()
+    if len(text) <= limit:
+        return [text]
+
+    # (sentence, whitespace that followed it) — keeps paragraph breaks inside a chunk
+    units = []
+    parts = re.split(r"(?<=[.!?])(\s+)", text)
+    for sentence, sep in zip(parts[0::2], parts[1::2] + [""]):
+        while len(sentence) > limit:  # a single over-long sentence: break at a space
+            cut = sentence.rfind(" ", 0, limit + 1)
+            if cut <= 0:
+                cut = limit
+            units.append((sentence[:cut], " "))
+            sentence = sentence[cut:].lstrip()
+        if sentence:
+            units.append((sentence, sep))
+
+    chunks, current, pending_sep = [], "", ""
+    for sentence, sep in units:
+        candidate = current + pending_sep + sentence if current else sentence
+        if len(candidate) > limit:
+            chunks.append(current)
+            candidate = sentence
+        current, pending_sep = candidate, sep
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def generate_dialogue_audio(
+    client,
+    text: str,
+    voice_id: str,
+    output_path: str,
+    model: str = "eleven_v4",
+    stability: float | None = None,
+    similarity: float | None = None,
+    with_timestamps: bool = False,
+) -> dict:
+    """Generate single-speaker audio via the ElevenLabs Text to Dialogue API.
+
+    Text over DIALOGUE_MAX_CHARS is generated per chunk and joined with ffmpeg.
+    Returns {"chunks": n}; with with_timestamps=True it also carries
+    "alignment": {"characters", "starts", "ends"} (seconds) re-based onto the
+    joined audio, with a space inserted between chunks so word splitting holds.
+    Settings left as None fall back to the voice's stored settings.
+    """
+    import base64
+    import shutil
+    import tempfile
+
+    from elevenlabs import DialogueInput
+
+    _, _, save = _get_elevenlabs_imports()
+
+    # One request-level `settings` object. Its similarity key is `similarity`
+    # (TTS calls it `similarity_boost`); Text to Dialogue reads it since
+    # 2026-09-28 (https://elevenlabs.io/docs/changelog/2026/9/28), and Eleven v4
+    # uses exactly these two settings
+    # (https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4#model-variants).
+    # SDKs before 2.69 type `settings` as stability-only, so it is sent as a dict.
+    settings = {}
+    if stability is not None:
+        settings["stability"] = stability
+    if similarity is not None:
+        settings["similarity"] = similarity
+
+    chunks = split_dialogue_text(text)
+    tmp_dir = Path(tempfile.mkdtemp(prefix="el_dialogue_")) if len(chunks) > 1 else None
+    chunk_paths: list[Path] = []
+    chars: list[str] = []
+    starts: list[float] = []
+    ends: list[float] = []
+    offset = 0.0
+
+    try:
+        for i, chunk in enumerate(chunks):
+            path = Path(output_path) if tmp_dir is None else tmp_dir / f"chunk_{i:03d}.mp3"
+            request = {
+                "inputs": [DialogueInput(text=chunk, voice_id=voice_id)],
+                "model_id": model,
+            }
+            if settings:
+                request["settings"] = settings
+
+            if with_timestamps:
+                res = client.text_to_dialogue.convert_with_timestamps(**request)
+                record_tts("voiceover.py", len(chunk), model)
+                path.write_bytes(base64.b64decode(res.audio_base_64))
+                align = res.alignment or res.normalized_alignment
+                if align is None:
+                    raise RuntimeError("Text to Dialogue returned no character alignment")
+                if chars:
+                    chars.append(" ")
+                    starts.append(offset)
+                    ends.append(offset)
+                chars.extend(align.characters)
+                starts.extend(offset + t for t in align.character_start_times_seconds)
+                ends.extend(offset + t for t in align.character_end_times_seconds)
+                chunk_end = align.character_end_times_seconds[-1] if align.character_end_times_seconds else 0.0
+                offset += get_audio_duration(str(path)) or chunk_end
+            else:
+                save(client.text_to_dialogue.convert(**request), str(path))
+                record_tts("voiceover.py", len(chunk), model)
+            chunk_paths.append(path)
+
+        if tmp_dir is not None:
+            joined = concat_audio_files(chunk_paths, Path(output_path))
+            if not joined.get("success"):
+                raise RuntimeError(f"Failed to join {len(chunks)} dialogue chunks: {joined.get('error')}")
+    finally:
+        if tmp_dir is not None:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    result = {"chunks": len(chunks)}
+    if with_timestamps:
+        result["alignment"] = {"characters": chars, "starts": starts, "ends": ends}
+    return result
+
+
 def generate_single_audio(
     client,
     script: str,
@@ -292,19 +579,32 @@ def generate_single_audio(
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    audio = client.text_to_speech.convert(
-        text=script,
-        voice_id=voice_id,
-        model_id=model,
-        voice_settings=VoiceSettings(
+    dialogue_chunks = None
+    if is_dialogue_model(model):
+        warn_dialogue_ignored_settings(model, style, speed)
+        dialogue_chunks = generate_dialogue_audio(
+            client,
+            script,
+            voice_id,
+            str(output_path),
+            model=model,
             stability=stability,
-            similarity_boost=similarity,
-            style=style,
-            speed=speed,
-        ),
-    )
-
-    save(audio, str(output_path))
+            similarity=similarity,
+        )["chunks"]
+    else:
+        audio = client.text_to_speech.convert(
+            text=script,
+            voice_id=voice_id,
+            model_id=model,
+            voice_settings=VoiceSettings(
+                stability=stability,
+                similarity_boost=similarity,
+                style=style,
+                speed=speed,
+            ),
+        )
+        save(audio, str(output_path))
+        record_tts("voiceover.py", len(script), model)
 
     duration = get_audio_duration(str(output_path))
 
@@ -313,6 +613,8 @@ def generate_single_audio(
         "output": str(output_path),
         "script_chars": len(script),
     }
+    if dialogue_chunks and dialogue_chunks > 1:
+        result["dialogue_chunks"] = dialogue_chunks
     if duration:
         result["duration_seconds"] = round(duration, 2)
         result["duration_frames_30fps"] = int(duration * 30)
@@ -336,11 +638,48 @@ def _apply_pacing_qc(result: dict, script: str, max_wpm: float | None) -> None:
             result["pace_adjusted"] = {
                 "original_wpm": clamp["original_wpm"],
                 "atempo": clamp["atempo"],
+                "floored": clamp["floored"],
             }
     wpm, label = pace_label(script, result.get("duration_seconds"))
     result["wpm"] = wpm
     result["pacing"] = label
 
+
+def generate_single_audio_60db(
+    script: str,
+    output_path: Path,
+    voice_id: str | None,
+    stability: float,
+    similarity: float,
+    speed: float,
+    enhance: bool,
+    transport: str,
+    api_key: str | None,
+    max_wpm: float | None = None,
+) -> dict:
+    """Generate a single audio file from script text using 60db. Returns result dict.
+
+    stability/similarity are passed on the unified 0-1 scale and converted to
+    60db's native 0-100 inside sixtydb_tts.generate_audio().
+    """
+    from sixtydb_tts import generate_audio
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    result = generate_audio(
+        text=script,
+        output_path=str(output_path),
+        voice_id=voice_id,
+        stability=stability,
+        similarity=similarity,
+        speed=speed,
+        enhance=enhance,
+        transport=transport,
+        api_key=api_key,
+        verbose=False,
+    )
+    _apply_pacing_qc(result, script, max_wpm)
+    return result
 
 def generate_single_audio_qwen3(
     script: str,
@@ -354,6 +693,7 @@ def generate_single_audio_qwen3(
     top_p: float | None = None,
     cloud: str = "runpod",
     max_wpm: float | None = None,
+    progress=None,
 ) -> dict:
     """Generate a single audio file from script text using Qwen3-TTS. Returns result dict."""
     from qwen3_tts import generate_audio
@@ -373,6 +713,7 @@ def generate_single_audio_qwen3(
         top_p=top_p,
         cloud=cloud,
         max_wpm=max_wpm,
+        progress=progress,
     )
 
 
@@ -388,6 +729,7 @@ def generate_batch_audio_qwen3(
     cloud: str = "runpod",
     timeout_per_scene: int = 120,
     max_wpm: float | None = None,
+    progress=None,
 ) -> list[dict]:
     """Generate multiple audio files in a single Qwen3-TTS call.
 
@@ -415,6 +757,7 @@ def generate_batch_audio_qwen3(
         cloud=cloud,
         timeout=timeout_per_scene,
         max_wpm=max_wpm,
+        progress=progress,
     )
 
     if not result.get("success"):
@@ -442,6 +785,10 @@ def process_scene_directory(
     similarity: float = 0.95,
     style: float = 0.0,
     speed: float = 1.0,
+    # 60db params
+    enhance: bool = True,
+    transport: str = "synthesize",
+    sixtydb_api_key: str | None = None,
     # Qwen3 params
     speaker: str = "Ryan",
     language: str = "Auto",
@@ -452,6 +799,7 @@ def process_scene_directory(
     top_p: float | None = None,
     cloud: str = "runpod",
     max_wpm: float | None = None,
+    progress=None,
 ) -> list[dict]:
     """Process all .txt files in directory, generate .mp3 for each."""
     txt_files = sorted(scene_dir.glob("*.txt"))
@@ -465,6 +813,7 @@ def process_scene_directory(
     for txt_file in txt_files:
         mp3_file = txt_file.with_suffix(".mp3")
         script = txt_file.read_text().strip()
+        warn_copy(script, txt_file.name)
 
         if not script:
             print(f"Warning: Empty script in {txt_file.name}, skipping", file=sys.stderr)
@@ -540,6 +889,7 @@ def process_scene_directory(
             top_p=top_p,
             cloud=cloud,
             max_wpm=max_wpm,
+            progress=progress,
         )
 
         for s, r in zip(scenes, batch_results):
@@ -572,6 +922,20 @@ def process_scene_directory(
                 temperature=temperature,
                 top_p=top_p,
                 cloud=cloud,
+                max_wpm=max_wpm,
+                progress=progress,
+            )
+        elif provider == "60db":
+            result = generate_single_audio_60db(
+                script=s["script"],
+                output_path=s["mp3_file"],
+                voice_id=voice_id or None,
+                stability=stability,
+                similarity=similarity,
+                speed=speed,
+                enhance=enhance,
+                transport=transport,
+                api_key=sixtydb_api_key,
                 max_wpm=max_wpm,
             )
         else:
@@ -607,7 +971,8 @@ def _pace_note(result: dict) -> str:
         return ""
     note = f", {wpm:.0f} wpm"
     if result.get("pace_adjusted"):
-        note += f" [clamped from {result['pace_adjusted']['original_wpm']:.0f}]"
+        note += f" [clamped from {result['pace_adjusted']['original_wpm']:.0f}"
+        note += "; hit the tempo floor, try --min-tempo 0.8]" if result["pace_adjusted"].get("floored") else "]"
     elif result.get("pacing") in ("fast", "slow"):
         note += f" [{result['pacing'].upper()} — try --max-wpm 165]"
     return note
@@ -621,7 +986,9 @@ def concat_audio_files(mp3_files: list[Path], output_path: Path) -> dict:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Create concat list file
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
+    # ffmpeg reads the list as UTF-8; the locale default (cp1252 on Windows) breaks
+    # on non-ASCII paths such as a %TEMP% under a non-ASCII user name.
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False, encoding="utf-8") as f:
         for mp3 in mp3_files:
             # FFmpeg concat requires specific format with escaped paths
             escaped_path = str(mp3).replace("'", "'\\''")
@@ -659,8 +1026,17 @@ def concat_audio_files(mp3_files: list[Path], output_path: Path) -> dict:
 
 
 def main():
+    ensure_utf8_output()  # Windows: piped stdout defaults to cp1252
     load_dotenv()
     args = parse_args()
+    args.model = resolve_model_id(args.model)
+    if args.min_tempo is not None:
+        import pacing
+        try:
+            pacing.set_min_tempo(args.min_tempo)
+        except ValueError as e:
+            print(f"Error: --min-tempo: {e}", file=sys.stderr)
+            sys.exit(1)
 
     provider = args.provider
 
@@ -681,12 +1057,24 @@ def main():
         print("Error: --ref-text is required with --ref-audio", file=sys.stderr)
         sys.exit(1)
 
+    if args.voice and not args.brand:
+        print("Error: --voice picks one of a brand's voices, so it needs --brand", file=sys.stderr)
+        sys.exit(1)
+
     # Brand voice config resolution
     if args.brand:
-        voice_config = load_brand_voice_config(args.brand)
+        try:
+            voice_config = load_brand_voice_config(args.brand, args.voice)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
         if not voice_config:
             print(f"Error: Brand '{args.brand}' not found or has no voice.json", file=sys.stderr)
             sys.exit(1)
+        if voice_config.get("maxWpm") and args.max_wpm is None:
+            args.max_wpm = voice_config["maxWpm"]
+        if voice_config.get("minTempo") and args.min_tempo is None:
+            args.min_tempo = voice_config["minTempo"]
 
         if provider == "qwen3":
             qwen3_cfg = voice_config.get("qwen3", {})
@@ -756,6 +1144,33 @@ def main():
             # Apply voice ID from brand if not explicitly provided
             if not args.voice_id and voice_config.get("voiceId") and voice_config["voiceId"] != "YOUR_VOICE_ID_HERE":
                 args.voice_id = voice_config["voiceId"]
+            # Brand model, settings and pacing fill in only where the CLI left its default.
+            if voice_config.get("model") and args.model == "eleven_multilingual_v2":
+                args.model = voice_config["model"]
+            el_settings = voice_config.get("settings", {})
+            if "stability" in el_settings and args.stability == 0.85:
+                args.stability = el_settings["stability"]
+            if "similarityBoost" in el_settings and args.similarity == 0.95:
+                args.similarity = el_settings["similarityBoost"]
+            if "style" in el_settings and args.style == 0.0:
+                args.style = el_settings["style"]
+            if "speed" in el_settings and args.speed == 1.0:
+                args.speed = el_settings["speed"]
+        elif provider == "60db":
+            # Apply 60db voice ID + settings from the brand's `sixtydb` block
+            sixtydb_cfg = voice_config.get("sixtydb", {})
+            if not args.voice_id and sixtydb_cfg.get("voiceId") and sixtydb_cfg["voiceId"] != "YOUR_VOICE_ID_HERE":
+                args.voice_id = sixtydb_cfg["voiceId"]
+            sixtydb_settings = sixtydb_cfg.get("settings", {})
+            # Brand settings fill in only when the CLI left a default in place.
+            if "stability" in sixtydb_settings and args.stability == 0.85:
+                args.stability = sixtydb_settings["stability"]
+            if "similarity" in sixtydb_settings and args.similarity == 0.95:
+                args.similarity = sixtydb_settings["similarity"]
+            if "speed" in sixtydb_settings and args.speed == 1.0:
+                args.speed = sixtydb_settings["speed"]
+            if "enhance" in sixtydb_settings and args.enhance is True:
+                args.enhance = sixtydb_settings["enhance"]
 
     # Resolve tone preset → instruct text for Qwen3
     if provider == "qwen3" and (args.tone or args.instruct):
@@ -775,6 +1190,31 @@ def main():
     # Provider-specific setup
     client = None
     voice_id = None
+    sixtydb_api_key = None
+
+    if provider == "60db":
+        sixtydb_api_key = get_sixtydb_api_key()
+        if not sixtydb_api_key:
+            print(
+                "Error: No 60db API key found.\n"
+                "\n"
+                "You have 3 options:\n"
+                "\n"
+                "  1. Add a 60db key:\n"
+                "     echo \"SIXTYDB_API_KEY=sk_live_your_key\" >> .env\n"
+                "\n"
+                "  2. Use ElevenLabs or Qwen3-TTS instead:\n"
+                "     uv run tools/voiceover.py --provider elevenlabs --scene-dir public/audio/scenes --json\n"
+                "     uv run tools/voiceover.py --provider qwen3 --scene-dir public/audio/scenes --json\n"
+                "\n"
+                "  3. Skip voiceover entirely:\n"
+                "     Videos render fine without audio. Add voiceover later when ready.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        from sixtydb_tts import DEFAULT_VOICE_ID as _SIXTYDB_DEFAULT_VOICE
+        voice_id = args.voice_id or get_sixtydb_voice_id() or _SIXTYDB_DEFAULT_VOICE
 
     if provider == "elevenlabs":
         api_key = get_elevenlabs_api_key()
@@ -788,8 +1228,8 @@ def main():
                 "     echo \"ELEVENLABS_API_KEY=your_key\" >> .env\n"
                 "\n"
                 "  2. Use Qwen3-TTS instead (free, self-hosted):\n"
-                "     python3 tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json\n"
-                "     (Requires RunPod account — run: python3 tools/qwen3_tts.py --setup)\n"
+                "     uv run tools/voiceover.py --provider qwen3 --speaker Ryan --scene-dir public/audio/scenes --json\n"
+                "     (Requires RunPod account — run: uv run tools/qwen3_tts.py --setup)\n"
                 "\n"
                 "  3. Skip voiceover entirely:\n"
                 "     Videos render fine without audio. Add voiceover later when ready.",
@@ -817,7 +1257,7 @@ def main():
 
         if not args.json:
             txt_count = len(list(scene_dir.glob("*.txt")))
-            provider_label = "Qwen3-TTS" if provider == "qwen3" else "ElevenLabs"
+            provider_label = {"qwen3": "Qwen3-TTS", "60db": "60db"}.get(provider, "ElevenLabs")
             print(f"Processing {txt_count} scene scripts in {scene_dir} ({provider_label})...", file=sys.stderr)
 
         if args.dry_run:
@@ -835,6 +1275,9 @@ def main():
                 similarity=args.similarity,
                 style=args.style,
                 speed=args.speed,
+                enhance=args.enhance,
+                transport=args.transport,
+                sixtydb_api_key=sixtydb_api_key,
                 speaker=args.speaker,
                 language=args.language,
                 instruct=args.instruct,
@@ -860,6 +1303,15 @@ def main():
                     "similarity": args.similarity,
                     "style": args.style,
                     "speed": args.speed,
+                }
+            elif provider == "60db":
+                result["voice_id"] = voice_id
+                result["transport"] = args.transport
+                result["settings"] = {
+                    "stability": args.stability,
+                    "similarity": args.similarity,
+                    "speed": args.speed,
+                    "enhance": args.enhance,
                 }
             else:
                 result["speaker"] = args.speaker
@@ -889,6 +1341,9 @@ def main():
             similarity=args.similarity,
             style=args.style,
             speed=args.speed,
+            enhance=args.enhance,
+            transport=args.transport,
+            sixtydb_api_key=sixtydb_api_key,
             speaker=args.speaker,
             language=args.language,
             instruct=args.instruct,
@@ -898,6 +1353,7 @@ def main():
             top_p=args.top_p,
             cloud=args.cloud,
             max_wpm=args.max_wpm,
+            progress=_progress_reporter(args),
         )
 
         # Build final result
@@ -914,6 +1370,9 @@ def main():
         if provider == "elevenlabs":
             result["voice_id"] = voice_id
             result["model"] = args.model
+        elif provider == "60db":
+            result["voice_id"] = voice_id
+            result["transport"] = args.transport
 
         # Concat if requested
         if args.concat:
@@ -935,6 +1394,7 @@ def main():
 
     # Single-file mode (original behavior)
     script = read_script(args.script)
+    warn_copy(script, args.script or "stdin")
     if not script:
         print("Error: Empty script", file=sys.stderr)
         sys.exit(1)
@@ -960,6 +1420,15 @@ def main():
                 "style": args.style,
                 "speed": args.speed,
             }
+        elif provider == "60db":
+            result["voice_id"] = voice_id
+            result["transport"] = args.transport
+            result["settings"] = {
+                "stability": args.stability,
+                "similarity": args.similarity,
+                "speed": args.speed,
+                "enhance": args.enhance,
+            }
         else:
             result["speaker"] = args.speaker
             result["language"] = args.language
@@ -976,6 +1445,9 @@ def main():
             if provider == "elevenlabs":
                 print(f"  Voice ID: {voice_id}")
                 print(f"  Model: {args.model}")
+            elif provider == "60db":
+                print(f"  Voice ID: {voice_id}")
+                print(f"  Transport: {args.transport}")
             else:
                 print(f"  Speaker: {args.speaker}")
                 print(f"  Language: {args.language}")
@@ -985,7 +1457,7 @@ def main():
 
     # Generate voiceover
     if not args.json:
-        provider_label = "Qwen3-TTS" if provider == "qwen3" else "ElevenLabs"
+        provider_label = {"qwen3": "Qwen3-TTS", "60db": "60db"}.get(provider, "ElevenLabs")
         print(f"Generating voiceover ({len(script)} chars, {provider_label})...", file=sys.stderr)
 
     if provider == "qwen3":
@@ -1000,6 +1472,20 @@ def main():
             temperature=args.temperature,
             top_p=args.top_p,
             cloud=args.cloud,
+            max_wpm=args.max_wpm,
+            progress=_progress_reporter(args),
+        )
+    elif provider == "60db":
+        result = generate_single_audio_60db(
+            script=script,
+            output_path=output_path,
+            voice_id=voice_id,
+            stability=args.stability,
+            similarity=args.similarity,
+            speed=args.speed,
+            enhance=args.enhance,
+            transport=args.transport,
+            api_key=sixtydb_api_key,
             max_wpm=args.max_wpm,
         )
     else:
@@ -1021,6 +1507,9 @@ def main():
     if provider == "elevenlabs":
         result["voice_id"] = voice_id
         result["model"] = args.model
+    elif provider == "60db":
+        result["voice_id"] = voice_id
+        result["transport"] = args.transport
 
     if args.json:
         print(json.dumps(result, indent=2))

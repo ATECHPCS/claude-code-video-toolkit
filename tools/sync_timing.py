@@ -6,24 +6,28 @@ After generating per-scene voiceover audio, the actual durations often differ
 from the estimated durationSeconds in the config (TTS drift). This tool
 automates the feedback loop: measure audio → compare → update config.
 
+Understands sprint-review v1/v2 and product-demo configs, and falls back to a
+generic mode for any config that pairs *AudioFile with *DurationSeconds fields
+(e.g. ticket-driven layouts with intro/outro narration).
+
 Usage:
-    # Compare only (dry run, default)
-    python3 tools/sync_timing.py
+    # Compare only (dry run, default); --project lets it run from the toolkit root
+    uv run tools/sync_timing.py --project projects/my-video
 
     # Apply changes with 1s padding (default)
-    python3 tools/sync_timing.py --apply
+    uv run tools/sync_timing.py --apply
 
     # Custom padding
-    python3 tools/sync_timing.py --apply --padding 1.5
+    uv run tools/sync_timing.py --apply --padding 1.5
 
     # Accept voiceover.py JSON output (skip re-measuring)
-    python3 tools/sync_timing.py --voiceover-json /tmp/vo.json --apply
+    uv run tools/sync_timing.py --voiceover-json /tmp/vo.json --apply
 
     # Explicit paths
-    python3 tools/sync_timing.py --config src/config/sprint-config.ts --audio-dir public/audio/scenes
+    uv run tools/sync_timing.py --config src/config/sprint-config.ts --audio-dir public/audio/scenes
 
     # JSON output for scripting
-    python3 tools/sync_timing.py --json
+    uv run tools/sync_timing.py --json
 """
 from __future__ import annotations
 
@@ -36,6 +40,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from win_encoding import ensure_utf8_output
 
 
 # ─── Audio Duration ──────────────────────────────────────────
@@ -141,6 +146,11 @@ TEMPLATE_TYPES = {
         "has_scene_array": True,
         "description": "product-demo",
     },
+    "generic": {
+        "config_export": None,
+        "has_scene_array": False,
+        "description": "generic (audioFile + durationSeconds pairs)",
+    },
 }
 
 
@@ -165,6 +175,15 @@ def detect_template_type(config_text: str, config_path: Path) -> str:
     if re.search(r"scenes\s*:\s*\[", config_text) and re.search(r"type\s*:\s*['\"](?:title|context|goal|highlights)", config_text):
         return "sprint-review-v2"
 
+    # v1 has a demos[] array
+    if re.search(r"demos\s*:\s*\[", config_text):
+        return "sprint-review-v1"
+
+    # Anything else that pairs *AudioFile with *DurationSeconds fields —
+    # e.g. ticket-driven configs (tickets[] + intro/outro) or future templates.
+    if re.search(r"\w*[aA]udioFile\s*:", config_text) and re.search(r"\w*[dD]urationSeconds\s*:", config_text):
+        return "generic"
+
     return "sprint-review-v1"
 
 
@@ -181,8 +200,107 @@ def parse_scenes_from_config(config_text: str, template_type: str) -> list[dict]
     """
     if template_type == "sprint-review-v1":
         return _parse_v1_scenes(config_text)
+    elif template_type == "generic":
+        return _parse_generic_scenes(config_text)
     else:
         return _parse_scene_array(config_text)
+
+
+_LABEL_FIELDS = ("id", "key", "ticket", "jiraRef", "name", "type")
+
+
+def _enclosing_object(config_text: str, pos: int) -> tuple[int, int]:
+    """Return (start, end) of the innermost {...} object containing pos."""
+    depth = 0
+    start = 0
+    i = pos
+    while i >= 0:
+        c = config_text[i]
+        if c == "}":
+            depth += 1
+        elif c == "{":
+            if depth == 0:
+                start = i
+                break
+            depth -= 1
+        i -= 1
+    depth = 0
+    end = len(config_text)
+    for j in range(start, len(config_text)):
+        c = config_text[j]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                end = j + 1
+                break
+    return start, end
+
+
+def _parse_generic_scenes(config_text: str) -> list[dict]:
+    """Parse any config by pairing *AudioFile fields with *DurationSeconds fields.
+
+    Handles shapes the named templates don't, without knowing the layout:
+      - objects with `audioFile` + `durationSeconds` anywhere (e.g. tickets[])
+      - prefixed pairs like `introAudioFile` + `introDurationSeconds`
+
+    Each audio field is paired with the nearest unclaimed duration field that
+    carries the same prefix. Objects with a duration but no audio (chapter
+    cards, title cards) are left alone.
+    """
+    audio_fields = list(re.finditer(r"(\w*?)([aA]udioFile)\s*:\s*['\"]([^'\"]+)['\"]", config_text))
+    dur_fields = list(re.finditer(r"(\w*?)([dD]urationSeconds)\s*:\s*(\d+(?:\.\d+)?)", config_text))
+    claimed: set[int] = set()
+    scenes = []
+
+    for am in audio_fields:
+        prefix = am.group(1)
+        best = None
+        best_dist = None
+        for di, dm in enumerate(dur_fields):
+            if di in claimed or dm.group(1) != prefix:
+                continue
+            dist = abs(dm.start() - am.start())
+            if best is None or dist < best_dist:
+                best, best_dist = di, dist
+        if best is None:
+            continue
+        # A plain-prefix pair must live in the same object; prefixed pairs
+        # (intro/outro) are siblings in a parent object, so no check needed.
+        dm = dur_fields[best]
+        if prefix == "":
+            o_start, o_end = _enclosing_object(config_text, am.start())
+            if not (o_start <= dm.start() < o_end):
+                continue
+        claimed.add(best)
+
+        o_start, o_end = _enclosing_object(config_text, am.start())
+        obj_text = config_text[o_start:o_end]
+        label = prefix
+        if not label:
+            for f in _LABEL_FIELDS:
+                m = re.search(rf"\b{f}\s*:\s*['\"]([^'\"]+)['\"]", obj_text)
+                if m:
+                    label = m.group(1)
+                    break
+        scenes.append({
+            "type": label or "scene",
+            "durationSeconds": float(dm.group(3)),
+            "audioFile": am.group(3),
+            "_ds_match_start": dm.start(),
+            "_ds_match_end": dm.end(),
+            "_ds_value_start": dm.start(3),
+            "_ds_value_end": dm.end(3),
+            "_start": o_start,
+            "_end": o_end,
+            "_text": obj_text,
+        })
+
+    scenes.sort(key=lambda sc: sc["_ds_value_start"])
+    for i, sc in enumerate(scenes):
+        sc["_block_index"] = i
+    return scenes
 
 
 def _parse_v1_scenes(config_text: str) -> list[dict]:
@@ -705,17 +823,24 @@ def build_json_output(
 # ─── Main ────────────────────────────────────────────────────
 
 def main():
+    ensure_utf8_output()  # Windows: piped stdout defaults to cp1252
     parser = argparse.ArgumentParser(
         description="Sync scene timing with actual audio durations",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python3 tools/sync_timing.py                          # Dry run comparison
-  python3 tools/sync_timing.py --apply                  # Update config
-  python3 tools/sync_timing.py --apply --padding 1.5    # Custom padding
-  python3 tools/sync_timing.py --voiceover-json vo.json # Use voiceover.py output
-  python3 tools/sync_timing.py --json                   # Machine-readable output
+  uv run tools/sync_timing.py --project projects/my-video          # Dry run, from the toolkit root
+  uv run tools/sync_timing.py --project projects/my-video --apply  # Update that project's config
+  uv run tools/sync_timing.py                          # Dry run comparison, inside a project folder
+  uv run tools/sync_timing.py --apply                  # Update config
+  uv run tools/sync_timing.py --apply --padding 1.5    # Custom padding
+  uv run tools/sync_timing.py --voiceover-json vo.json # Use voiceover.py output
+  uv run tools/sync_timing.py --json                   # Machine-readable output
 """,
+    )
+    parser.add_argument(
+        "--project",
+        help="Project folder (default: the current directory). Use it to run from the toolkit root",
     )
     parser.add_argument(
         "--config",
@@ -749,7 +874,10 @@ Examples:
     args = parser.parse_args()
 
     # Determine project directory
-    project_dir = Path.cwd()
+    project_dir = Path(args.project) if args.project else Path.cwd()
+    if not project_dir.is_dir():
+        print(f"Error: {project_dir} is not a folder.", file=sys.stderr)
+        sys.exit(1)
 
     # Detect config file
     if args.config:
@@ -760,7 +888,7 @@ Examples:
     if not config_path or not config_path.exists():
         print(
             "Error: Could not find config file. "
-            "Run from a project directory or use --config.",
+            "Give the project with --project projects/<name> (or run from inside it), or use --config.",
             file=sys.stderr,
         )
         sys.exit(1)

@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """
-AI image generation and editing using FLUX.2 Klein 4B.
+AI image generation and editing using FLUX.2 [klein].
+
+Providers:
+- Modal (default): the checkpoint is chosen when the app is deployed --
+  FLUX.2-klein-4B by default (Apache-2.0, commercial OK), or FLUX.2-klein-9B with
+  FLUX2_MODEL=klein-9b (FLUX Non-Commercial License -- personal/non-commercial use
+  only, outputs need filters or manual review). Both use the FLUX.2 small decoder.
+  See docker/modal-flux2.
+- RunPod: FLUX.2-klein-4B. Apache-2.0, commercial OK.
 
 Capabilities:
 - Text-to-image generation (--prompt)
@@ -11,24 +19,27 @@ Capabilities:
 
 Examples:
   # Text-to-image generation
-  python tools/flux2.py --prompt "A sunset over mountains, oil painting style"
+  uv run tools/flux2.py --prompt "A sunset over mountains, oil painting style"
 
   # Scene presets for video production
-  python tools/flux2.py --preset title-bg
-  python tools/flux2.py --preset problem --prompt "legacy API migration"
-  python tools/flux2.py --preset cta --brand digital-samba
+  uv run tools/flux2.py --preset title-bg
+  uv run tools/flux2.py --preset problem --prompt "legacy API migration"
+  uv run tools/flux2.py --preset cta --brand digital-samba
 
   # With custom size and seed
-  python tools/flux2.py --prompt "A cat in a spacesuit" --width 1280 --height 720 --seed 42
+  uv run tools/flux2.py --prompt "A cat in a spacesuit" --width 1280 --height 720 --seed 42
 
   # Image editing (pass reference image)
-  python tools/flux2.py --input photo.jpg --prompt "Add a party hat"
+  uv run tools/flux2.py --input photo.jpg --prompt "Add a party hat"
 
   # List available presets
-  python tools/flux2.py --list-presets
+  uv run tools/flux2.py --list-presets
+
+  # RunPod instead of Modal (always the Apache-2.0 4B model)
+  uv run tools/flux2.py --preset title-bg --cloud runpod
 
   # Setup RunPod endpoint (first-time)
-  python tools/flux2.py --setup
+  uv run tools/flux2.py --setup
 """
 from __future__ import annotations
 
@@ -47,13 +58,13 @@ try:
     from dotenv import load_dotenv
 except ImportError as e:
     print(f"Missing dependency: {e}")
-    print("Install with: pip install requests Pillow python-dotenv")
+    print("Install with: uv sync")
     sys.exit(1)
 
 load_dotenv()
 
 sys.path.insert(0, str(Path(__file__).parent))
-from file_transfer import download_from_url, get_r2_payload_config
+from file_transfer import delete_from_r2, download_from_url, get_r2_payload_config
 
 
 RUNPOD_GRAPHQL_URL = "https://api.runpod.io/graphql"
@@ -377,7 +388,11 @@ def generate_image(
 
     if "output_url" in result:
         log("Downloading from R2...", "dim")
-        download_from_url(result["output_url"], output_path, verbose=False)
+        if download_from_url(result["output_url"], output_path, verbose=False):
+            # The GPU side leaves the result object in R2. Drop it once the
+            # download succeeded, so the bucket does not grow without bound.
+            if result.get("r2_key"):
+                delete_from_r2(result["r2_key"])
     else:
         decode_and_save(result["image_base64"], output_path)
 
@@ -385,6 +400,8 @@ def generate_image(
     output_size = result.get("image_size", [0, 0])
 
     log(f"Saved: {output_path}", "success")
+    if result.get("model"):
+        log(f"Model: {result['model']}", "dim")
     log(f"Time: {elapsed:.1f}s total, {inference_ms/1000:.1f}s inference", "dim")
     log(f"Output: {output_size[0]}x{output_size[1]}", "dim")
     log(f"Seed: {result.get('seed', 'unknown')}", "dim")
@@ -475,7 +492,11 @@ def edit_image(
 
     if "output_url" in result:
         log("Downloading from R2...", "dim")
-        download_from_url(result["output_url"], output_path, verbose=False)
+        if download_from_url(result["output_url"], output_path, verbose=False):
+            # The GPU side leaves the result object in R2. Drop it once the
+            # download succeeded, so the bucket does not grow without bound.
+            if result.get("r2_key"):
+                delete_from_r2(result["r2_key"])
     else:
         decode_and_save(result["image_base64"], output_path)
 
@@ -483,6 +504,8 @@ def edit_image(
     output_size = result.get("image_size", [0, 0])
 
     log(f"Saved: {output_path}", "success")
+    if result.get("model"):
+        log(f"Model: {result['model']}", "dim")
     log(f"Time: {elapsed:.1f}s total, {inference_ms/1000:.1f}s inference", "dim")
     log(f"Output: {output_size[0]}x{output_size[1]}", "dim")
     log(f"Seed: {result.get('seed', 'unknown')}", "dim")
@@ -787,8 +810,8 @@ def setup_runpod(gpu_id: str = "AMPERE_24,ADA_24", verbose: bool = True) -> dict
             print(f"Endpoint ID:  {result['endpoint_id']}")
             print()
             print("You can now run:")
-            print('  python tools/flux2.py --prompt "A cat in a spacesuit"')
-            print('  python tools/flux2.py --input photo.jpg --prompt "Add sunglasses"')
+            print('  uv run tools/flux2.py --prompt "A cat in a spacesuit"')
+            print('  uv run tools/flux2.py --input photo.jpg --prompt "Add sunglasses"')
             print()
 
     except Exception as e:
@@ -803,7 +826,8 @@ def setup_runpod(gpu_id: str = "AMPERE_24,ADA_24", verbose: bool = True) -> dict
 
 def main():
     parser = argparse.ArgumentParser(
-        description="AI image generation and editing using FLUX.2 Klein 4B",
+        description="AI image generation and editing using FLUX.2 [klein] "
+                    "(klein-4B by default; klein-9B if the Modal app was deployed with FLUX2_MODEL=klein-9b)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -842,14 +866,17 @@ Examples:
     # Advanced options
     adv_group = parser.add_argument_group("Advanced")
     adv_group.add_argument("--seed", type=int, help="Random seed for reproducibility")
-    adv_group.add_argument("--steps", type=int, help="Inference steps (default: 4 for generate, 50 for edit)")
-    adv_group.add_argument("--guidance", "-g", type=float, help="Guidance scale (default: 1.0 for generate, 4.0 for edit)")
+    adv_group.add_argument("--steps", type=int,
+                           help="Inference steps (default: 4 -- klein is step-distilled to 4; "
+                                "the RunPod handler still defaults edits to 50)")
+    adv_group.add_argument("--guidance", "-g", type=float,
+                           help="Guidance scale (default: 1.0; ignored by the distilled klein checkpoints)")
     adv_group.add_argument("--verbose", action="store_true", help="Show detailed output")
 
     # Cloud GPU
     cloud_group = parser.add_argument_group("Cloud GPU")
     cloud_group.add_argument("--cloud", type=str, default="modal", choices=["runpod", "modal"],
-                             help="Cloud GPU provider (default: runpod)")
+                             help="Cloud GPU provider (default: modal)")
     cloud_group.add_argument("--setup", action="store_true", help="Set up cloud endpoint")
     cloud_group.add_argument("--setup-gpu", type=str, default="AMPERE_24,ADA_24",
                              help="GPU type(s) for RunPod endpoint (default: AMPERE_24,ADA_24)")
@@ -898,7 +925,7 @@ Examples:
     reporter = ProgressReporter(mode=args.progress)
 
     print()
-    log("FLUX.2 Klein 4B", "info")
+    log("FLUX.2 klein" if args.cloud == "modal" else "FLUX.2 klein 4B", "info")
     log("=" * 40, "dim")
 
     if args.input:

@@ -88,7 +88,7 @@ The tool prints this exact command if you run it before the deps are present.
 
 ### 6. Log in once
 ```bash
-python3 tools/youtube_upload.py --auth
+uv run tools/youtube_upload.py --auth
 ```
 A browser opens for consent. On success the refresh token is cached at
 `_internal/.youtube/token_default.json` (chmod 600, gitignored). Every later upload reuses it
@@ -100,7 +100,7 @@ silently — no browser needed.
 
 ```bash
 # Upload privately (the safe default)
-python3 tools/youtube_upload.py \
+uv run tools/youtube_upload.py \
   --video out/video.mp4 \
   --title "My video title" \
   --description-file DESCRIPTION.md \
@@ -109,11 +109,21 @@ python3 tools/youtube_upload.py \
   --json-out
 
 # Schedule a public go-live (works for first-party uploads — see Gotchas re: the audit)
-python3 tools/youtube_upload.py --video out/video.mp4 --title "My video" \
+uv run tools/youtube_upload.py --video out/video.mp4 --title "My video" \
   --publish-at 2026-06-10T09:00:00Z --thumbnail out/thumb.png
 
+# Is everything set up? (channel, scopes, APIs; read-only)
+uv run tools/youtube_upload.py --check --account personal
+
+# Subtitles and chapters from the render (one transcription, ~$0.01 for 90 s)
+uv run tools/publish_kit.py --project projects/my-video --video out/video.mp4
+#   -> out/publish/video.srt for --captions (cut for reading), out/publish/chapters.txt for the description
+
+# Captions for a video that's already up
+uv run tools/youtube_upload.py --video-id VIDEO_ID --captions out/video.srt --json-out
+
 # Validate everything without uploading (also reports whether auth is ready)
-python3 tools/youtube_upload.py --video out/video.mp4 --title "Test" --dry-run --json-out
+uv run tools/youtube_upload.py --video out/video.mp4 --title "Test" --dry-run --json-out
 ```
 
 Prefer **`/publish`** for finished projects — it derives the title/description/tags from
@@ -127,16 +137,36 @@ Prefer **`/publish`** for finished projects — it derives the title/description
 | `--title` | Required, ≤100 chars |
 | `--description` / `--description-file` | Inline text, or a file (`-` = stdin); ≤5000 chars |
 | `--tags` | Comma-separated; combined length ≤500 chars (overflow is dropped with a warning) |
-| `--category` | Numeric ID string. `22` = People & Blogs, `28` = Science & Tech |
+| `--category` | Numeric ID string. `28` = Science & Tech, `27` = Education, `24` = Entertainment. Left out, it is `22` = People & Blogs, with a note |
 | `--privacy` | `private` (default) / `unlisted` / `public` |
 | `--publish-at` | ISO8601 UTC, e.g. `2026-06-10T09:00:00Z`. Forces `private` at insert, flips public at the time. |
 | `--thumbnail` | Custom thumbnail (≤2MB, 1280×720). Requires a phone-verified channel. |
-| `--captions` + `--captions-language` | Caption file (.srt/.vtt) + language code |
+| `--captions` + `--captions-language` | Caption file (.srt/.vtt) + language code. Needs the `youtube.force-ssl` scope: a token from before it was added is refused before the upload starts, so re-run `--auth` once |
 | `--playlist` | Playlist ID to add the video to |
+| `--video-id` | Add `--captions`, `--thumbnail`, `--playlist` or `--publish-at` to a video already uploaded, with no new upload (no `--video` or `--title`). `--publish-at` here schedules a private video and keeps every other status field |
+| `--synthetic-media` | YouTube's "altered or synthetic content" disclosure (`status.containsSyntheticMedia`). Required for realistic AI-generated or animated people, or a cloned voice; it adds a label, not a reach penalty |
 | `--account` | Namespaces the cached token — use for multiple channels (e.g. `--account work`) |
 | `--auth` | Interactive login only; caches a token and exits |
+| `--check` | Read-only setup check: the channel the login belongs to, its scopes, and whether the Data and Analytics APIs are on. Prints the fix for each problem, including the Cloud Console page that switches an API on. ~1 quota unit |
 | `--dry-run` | Builds + prints the request body and checks auth, but uploads nothing |
 | `--json-out` | Emits one machine-readable JSON line on stdout |
+
+### Notes on the metadata
+
+Before it uploads (and in a dry run), the tool reads the title, description, tags and category and prints a note
+for each thing a viewer or YouTube would miss. A note is advice: it never stops the upload. With `--json-out`
+they are in `notes`.
+
+| Note | Why |
+|------|-----|
+| No hashtags in the description | YouTube shows the first three above the title and links each to a topic page |
+| No link in the description | Nothing sends the viewer on to the repository, the site or the full video |
+| None of the tags appears in the title | The title counts for more than the tags in search |
+| No `--category` | The upload falls back to People & Blogs |
+| The file is vertical or square and 3 minutes or less | It becomes a Short. If it is a cut of a longer video, set that as its **Related video** by hand (Studio, Content, Shorts, Details): the API can't, and the field needs the channel's advanced features on |
+
+The notes read the request, not the audience. Whether a video reached anyone is in `youtube_stats.py`
+(see the `youtube-stats` skill): a Short is placed by the feed on how people watch it, not on its tags.
 
 ### JSON output (`--json-out`)
 
@@ -182,7 +212,7 @@ Compare `requestedPrivacy` vs `privacyStatus` to detect the unverified-app force
   the tool reports the *actual* returned privacy — treat that as the source of truth.
 - **7-day refresh-token expiry in "Testing".** Consent screens left in Testing mode expire
   refresh tokens after ~7 days. If an unattended run fails with `errorType: "auth"`, just re-run
-  `python3 tools/youtube_upload.py --auth`. Publishing the consent screen removes this (but
+  `uv run tools/youtube_upload.py --auth`. Publishing the consent screen removes this (but
   keeps the verification private-lock until verified).
 - **Headless servers.** `--auth` needs a browser + reachable localhost. Run it once on a
   machine with a browser, then copy `_internal/.youtube/token_<account>.json` to the server.
@@ -193,14 +223,84 @@ Compare `requestedPrivacy` vs `privacyStatus` to detect the unverified-app force
 
 ---
 
+### Scheduling a video that is already uploaded
+
+`--publish-at` schedules at upload time. For a private video that is already up (uploaded for someone to watch
+first), give its id instead of a file:
+
+```bash
+uv run tools/youtube_upload.py --video-id VIDEO_ID --publish-at 2026-12-22T15:00:00Z --account personal --json-out
+uv run tools/youtube_upload.py --video-id VIDEO_ID --publish-at 2026-12-22T15:00:00Z --dry-run   # says what it would do
+```
+
+It reads the video's status first and sends every field back with the new time: `videos.update` replaces the
+whole status part, so an update that leaves out `embeddable` or `publicStatsViewable` sets them to false, and one
+that leaves out `containsSyntheticMedia` drops the AI disclosure. Only a private video can be scheduled; a public
+one is refused. The result is the update's own response (a `videos.list` straight after can still return the old
+status for about 20 seconds).
+
 ## Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
 | `Missing dependency: ...` | `pip install google-api-python-client google-auth-oauthlib google-auth-httplib2` |
 | `OAuth client secrets file not found` | Set `YOUTUBE_CLIENT_SECRETS_FILE` in `.env` (absolute path) or pass `--client-secrets` |
-| `No cached credentials` | Run `python3 tools/youtube_upload.py --auth` once |
+| `No cached credentials` | Run `uv run tools/youtube_upload.py --auth` once |
 | `Refresh token ... is invalid` | Re-run `--auth` (7-day Testing expiry or revoked token) |
+| `accessNotConfigured` | An API isn't switched on in the Cloud project. `--check` prints the page to switch it on; wait a minute or two after |
+| `can't add captions (it lacks ...force-ssl)` | The token predates the captions scope: re-run `--auth`, then attach them with `--video-id` |
 | `errorType: "quota"` | Daily quota hit — wait or request more quota |
 | Video uploaded but stays `private` | Unverified-app lock — verify your OAuth app, or publish manually |
 | `access_denied` in the browser | The Google account isn't a Test user on the consent screen — add it |
+
+## Command reference and stats
+
+Upload a finished render to YouTube via the Data API v3. Use the `/publish` command for the
+guided workflow (it auto-fills title/description/tags from `project.json`), or call the tool directly.
+
+```bash
+# One-time login (opens a browser, caches a refresh token under _internal/.youtube/)
+uv run tools/youtube_upload.py --auth
+
+# Upload privately (the safe default)
+uv run tools/youtube_upload.py --video out/video.mp4 --title "My video" \
+    --description-file DESCRIPTION.md --tags "ai,agents,explainer" --json-out
+
+# Schedule a public go-live
+uv run tools/youtube_upload.py --video out/video.mp4 --title "My video" \
+    --publish-at 2026-06-10T09:00:00Z --thumbnail out/thumb.png --json-out
+
+# Validate everything without uploading (also reports auth readiness)
+uv run tools/youtube_upload.py --video out/video.mp4 --title "Test" --dry-run --json-out
+
+# Setup check: channel, scopes, Data/Analytics API on or off, with the fix for each (read-only)
+uv run tools/youtube_upload.py --check --account personal
+
+# Subtitles and chapters from the render: one SRT for --captions, chapter lines for the description
+uv run tools/publish_kit.py --project projects/my-video --video out/video.mp4
+```
+
+Before uploading, and in a dry run, the tool prints notes on the metadata (`notes` in the JSON): no hashtags, no
+link, no tag in the title, no `--category`, and a Short that may need its related video set by hand in Studio.
+They are advice and never stop an upload.
+
+The publish kit transcribes the render once (Scribe, about $0.01 for 90 s, or `--engine whisper`) and aligns it to
+the scene scripts, so the subtitles are spelled as written and timed to the render, with no scene offsets to add
+up. Chapters sit at each scene's cut, titled from `project.json` `scenes[].title` or the file names, under
+YouTube's rules (first at 0:00, three or more, 10 s each). Re-runs reuse the saved transcript.
+
+**Setup is OAuth, not an API key** (uploads act on behalf of a channel). See
+`docs/youtube-upload.md` for the one-time Google Cloud Console walkthrough and
+`YOUTUBE_CLIENT_SECRETS_FILE` in `.env`. Key realities:
+- Default quota is 10,000 units/day; `videos.insert` costs ~1,600 units → **~6 uploads/day**.
+- **Unaudited API projects *may* have public uploads force-locked to private**: but this
+  mainly affects uploads to *other* people's channels. First-party uploads (your own project +
+  channel + account) generally publish public/scheduled fine without the audit. The tool reports
+  the actual returned privacy. "Testing"-mode refresh tokens expire after ~7 days (re-run `--auth`).
+- Cached tokens live in `_internal/.youtube/` (gitignored, they grant channel-upload access).
+
+**How it did:** `uv run --extra youtube tools/youtube_stats.py --account personal [--github]` reads views, likes and
+comments with the same token, adds watch time, retention, engaged views, traffic sources and the search terms
+that found each video once the token has the Analytics scope
+(`--auth`), and snapshots each run to `_internal/.youtube/stats/` so the next one shows the change. Reading the
+numbers, and what has worked on Shorts, is in `.claude/skills/youtube-stats/`.

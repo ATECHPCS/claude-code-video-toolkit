@@ -8,59 +8,49 @@ Capabilities:
 - Music control: BPM, key, time signature, duration
 - Cover/style transfer from reference audio (--cover)
 - Stem extraction (--extract)
-- Audio repainting — regenerate a time segment (--repaint)
-- Audio continuation — extend existing audio (--continuation)
 - Batch variations — generate multiple takes (--variations)
-- 5Hz LM thinking mode for richer output (--thinking, default on acemusic)
 - Scene presets for video production (--preset)
 - Brand-aware generation (--brand)
 
-Cloud providers:
-  acemusic (default) — Official ACE-Step cloud API (free key from acemusic.ai/api-key)
-  modal              — Self-hosted via Modal (ACE-Step 2B Turbo)
-  runpod             — Self-hosted via RunPod (ACE-Step 2B Turbo)
+Cloud providers (your own endpoint; the weights are MIT, so commercial use is free and you pay only GPU time):
+  modal   — Self-hosted via Modal (ACE-Step 1.5 XL Turbo 4B, no LM), about $0.01-0.03 a take
+  runpod  — Self-hosted via RunPod (ACE-Step 2B Turbo)
 
 Examples:
-  # Basic background music (uses acemusic cloud API by default)
-  python tools/music_gen.py --prompt "Subtle corporate tech" --duration 60 --output bg.mp3
+  # Basic background music (on your Modal endpoint when it is set up)
+  uv run tools/music_gen.py --prompt "Subtle corporate tech" --duration 60 --output bg.mp3
 
   # Generate 4 variations, pick the best
-  python tools/music_gen.py --prompt "Upbeat electronic" --duration 30 --variations 4 --output intro.mp3
+  uv run tools/music_gen.py --prompt "Upbeat electronic" --duration 30 --variations 4 --output intro.mp3
 
-  # Disable thinking mode for faster generation
-  python tools/music_gen.py --no-thinking --prompt "Quick draft" --duration 30 --output draft.mp3
 
   # With musical control
-  python tools/music_gen.py --prompt "Upbeat electronic" --duration 30 --bpm 128 --key "G Major" --output intro.mp3
+  uv run tools/music_gen.py --prompt "Upbeat electronic" --duration 30 --bpm 128 --key "G Major" --output intro.mp3
 
   # Vocal music with lyrics
-  python tools/music_gen.py --prompt "Indie pop" --lyrics "Hello world\\nWe build together" --duration 30 --output jingle.mp3
+  uv run tools/music_gen.py --prompt "Indie pop" --lyrics "Hello world\\nWe build together" --duration 30 --output jingle.mp3
 
   # Scene presets for video production
-  python tools/music_gen.py --preset corporate-bg --duration 60 --output bg.mp3
-  python tools/music_gen.py --preset tension --duration 20 --output problem.mp3
-  python tools/music_gen.py --preset cta --duration 15 --brand digital-samba --output cta.mp3
+  uv run tools/music_gen.py --preset corporate-bg --duration 60 --output bg.mp3
+  uv run tools/music_gen.py --preset tension --duration 20 --output problem.mp3
+  uv run tools/music_gen.py --preset cta --duration 15 --brand digital-samba --output cta.mp3
 
   # Cover / style transfer
-  python tools/music_gen.py --cover --reference theme.mp3 --prompt "Same style, longer" --duration 90 --output extended.mp3
+  uv run tools/music_gen.py --cover --reference theme.mp3 --prompt "Same style, longer" --duration 90 --output extended.mp3
 
-  # Repaint a weak section
-  python tools/music_gen.py --repaint --input track.mp3 --repaint-start 15 --repaint-end 25 --prompt "Guitar solo" --output fixed.mp3
 
-  # Continue from existing audio
-  python tools/music_gen.py --continuation --input track.mp3 --prompt "Continue with jazz piano" --output extended.mp3
 
   # Stem extraction
-  python tools/music_gen.py --extract vocals --input mixed.mp3 --output vocals.mp3
+  uv run tools/music_gen.py --extract vocals --input mixed.mp3 --output vocals.mp3
 
   # List presets
-  python tools/music_gen.py --list-presets
+  uv run tools/music_gen.py --list-presets
 
-  # Fall back to self-hosted Modal
-  python tools/music_gen.py --cloud modal --prompt "Background music" --duration 60 --output bg.mp3
+  # Pick the cloud yourself
+  uv run tools/music_gen.py --cloud runpod --prompt "Background music" --duration 60 --output bg.mp3
 
-  # Setup RunPod endpoint (first-time, for self-hosted)
-  python tools/music_gen.py --setup
+  # Set up the RunPod endpoint (first time; Modal is set up with tools/modal_setup.py music_gen)
+  uv run tools/music_gen.py --setup
 """
 
 import argparse
@@ -76,18 +66,15 @@ try:
     from dotenv import load_dotenv
 except ImportError as e:
     print(f"Missing dependency: {e}")
-    print("Install with: pip install requests python-dotenv")
+    print("Install with: uv sync")
     sys.exit(1)
 
 load_dotenv()
 
 sys.path.insert(0, str(Path(__file__).parent))
-from file_transfer import download_from_url, get_r2_payload_config
+from file_transfer import delete_from_r2, download_from_url, get_r2_payload_config
 
 # --- Constants ---
-
-ACEMUSIC_API_URL = "https://api.acemusic.ai/v1/chat/completions"
-ACEMUSIC_MODELS_URL = "https://api.acemusic.ai/v1/models"
 
 RUNPOD_GRAPHQL_URL = "https://api.runpod.io/graphql"
 DOCKER_IMAGE = "ghcr.io/conalmullan/video-toolkit-acestep:latest"
@@ -172,7 +159,8 @@ def log(msg: str, level: str = "info"):
     reset = "\033[0m"
     prefix = {"info": "->", "success": "OK", "error": "!!", "warn": "??", "dim": "  "}
     color = colors.get(level, "")
-    print(f"{color}{prefix.get(level, '->')} {msg}{reset}")
+    # stderr, so --json leaves stdout holding only the JSON
+    print(f"{color}{prefix.get(level, '->')} {msg}{reset}", file=sys.stderr)
 
 
 # --- Brand integration ---
@@ -288,295 +276,31 @@ def encode_audio(path: str) -> str:
         return base64.b64encode(f.read()).decode("utf-8")
 
 
-# --- ACE-Step Cloud API (acemusic.ai) ---
-
-def call_acemusic_api(
-    prompt: str,
-    output_path: str,
-    duration: int = 30,
-    bpm: Optional[int] = None,
-    key_scale: Optional[str] = None,
-    time_signature: Optional[int] = None,
-    lyrics: Optional[str] = None,
-    vocal_language: str = "en",
-    audio_format: str = "mp3",
-    seed: Optional[int] = None,
-    thinking: bool = True,
-    variations: int = 1,
-    # Audio editing modes
-    task_type: str = "text2music",
-    src_audio_path: Optional[str] = None,
-    repaint_start: Optional[float] = None,
-    repaint_end: Optional[float] = None,
-    cover_strength: float = 0.7,
-    # Advanced
-    guidance_scale: Optional[float] = None,
-    infer_method: Optional[str] = None,
-    json_output: bool = False,
-    progress=None,
-) -> Optional[dict]:
-    """Generate music via ACE-Step official cloud API (acemusic.ai).
-
-    Uses the OpenRouter-compatible completion endpoint. Supports text2music,
-    cover, repainting, and continuation. Returns dict with results or None on error.
-    """
-    from config import get_acemusic_api_key
-
-    api_key = get_acemusic_api_key()
-    if not api_key:
-        log("ACEMUSIC_API_KEY not set.", "error")
-        log("Get a free key at https://acemusic.ai/api-key", "info")
-        log('Then: echo "ACEMUSIC_API_KEY=your_key" >> .env', "info")
-        return None
-
-    mode_label = {
-        "text2music": "Music Generation",
-        "repainting": "Audio Repainting",
-        "continuation": "Audio Continuation",
-        "cover": "Cover / Style Transfer",
-    }.get(task_type, task_type)
-
-    log(f"ACE-Step Cloud API — {mode_label}", "info")
-    log("=" * 40, "dim")
-    log(f"Prompt: {prompt[:80]}{'...' if len(prompt) > 80 else ''}", "info")
-    log(f"Duration: {duration}s | Thinking: {'on' if thinking else 'off'}", "dim")
-    if bpm:
-        log(f"BPM: {bpm}", "dim")
-    if key_scale:
-        log(f"Key: {key_scale}", "dim")
-    if variations > 1:
-        log(f"Variations: {variations}", "dim")
-
-    # Build message content using XML tag format
-    content_parts = []
-    content_parts.append(f"<prompt>{prompt}</prompt>")
-    if lyrics:
-        content_parts.append(f"<lyrics>{lyrics}</lyrics>")
-    content = "".join(content_parts)
-
-    # Build messages array — for audio input modes, include base64 audio
-    messages = []
-    if src_audio_path and task_type in ("cover", "repainting", "continuation"):
-        if not Path(src_audio_path).exists():
-            log(f"Source audio not found: {src_audio_path}", "error")
-            return None
-        audio_b64 = encode_audio(src_audio_path)
-        messages.append({
-            "role": "user",
-            "content": [
-                {"type": "text", "text": content},
-                {"type": "input_audio", "input_audio": {"data": audio_b64, "format": "mp3"}},
-            ],
-        })
-    else:
-        messages.append({"role": "user", "content": content})
-
-    # Build payload
-    payload = {
-        "messages": messages,
-        "stream": False,
-        "thinking": thinking,
-        "audio_config": {
-            "duration": duration,
-            "format": audio_format,
-            "vocal_language": vocal_language,
-        },
-    }
-
-    # Use XL Turbo (4B DiT) by default — best quality
-    payload["model"] = "acemusic/acestep-v1.5-xl-turbo"
-    log(f"Model: {payload['model']}", "dim")
-
-    # Musical attributes
-    if bpm:
-        payload["audio_config"]["bpm"] = bpm
-    if key_scale:
-        payload["audio_config"]["key_scale"] = key_scale
-    if time_signature:
-        payload["audio_config"]["time_signature"] = str(time_signature)
-
-    # Batch
-    if variations > 1:
-        payload["batch_size"] = variations
-
-    # Seed
-    if seed is not None:
-        payload["seed"] = seed
-
-    # Task type for audio editing
-    if task_type != "text2music":
-        payload["task_type"] = task_type
-    if repaint_start is not None:
-        payload["repainting_start"] = repaint_start
-    if repaint_end is not None:
-        payload["repainting_end"] = repaint_end
-    if task_type == "cover":
-        payload["audio_cover_strength"] = cover_strength
-
-    # Advanced generation params
-    if guidance_scale is not None:
-        payload["guidance_scale"] = guidance_scale
-    if infer_method:
-        payload["infer_method"] = infer_method
-
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {api_key}",
-    }
-
-    import time
-    from contextlib import contextmanager as _cm
-    start_time = time.time()
-
-    def _emit(stage, msg, level="dim", pct=None):
-        if progress:
-            progress.event(stage, msg, pct=pct, level=level)
-        else:
-            log(msg, level)
-
-    try:
-        model_tag = "XL Turbo 4B" if "turbo" in payload.get("model", "") else "ACE-Step"
-        _emit("submit", f"Sending to acemusic.ai ({model_tag}, thinking: {'on' if thinking else 'off'})...")
-
-        # Heartbeat emits liveness events during the blocking call
-        heartbeat_ctx = (progress.heartbeat(
-            "waiting", "Waiting for acemusic.ai response... ({elapsed:.0f}s)"
-        ) if progress else _cm(lambda: (yield))())
-
-        with heartbeat_ctx:
-            response = requests.post(
-                ACEMUSIC_API_URL,
-                json=payload,
-                headers=headers,
-                timeout=600,
-            )
-    except requests.exceptions.Timeout:
-        _emit("error", "Request timed out (600s)", level="error")
-        return None
-    except requests.exceptions.RequestException as e:
-        _emit("error", f"Request failed: {e}", level="error")
-        return None
-
-    elapsed = time.time() - start_time
-
-    if response.status_code != 200:
-        _emit("error", f"API returned HTTP {response.status_code}: {response.text[:500]}", level="error")
-        return None
-
-    try:
-        result = response.json()
-    except json.JSONDecodeError:
-        log("Invalid JSON response from API", "error")
-        return None
-
-    # Extract audio from response
-    choices = result.get("choices", [])
-    if not choices:
-        log("No choices in API response", "error")
-        return None
-
-    message = choices[0].get("message", {})
-    audio_list = message.get("audio", [])
-
-    if not audio_list:
-        log("No audio in API response", "error")
-        # Check if there's an error message in content
-        content = message.get("content", "")
-        if content:
-            log(f"Response: {content[:200]}", "dim")
-        return None
-
-    # Save audio files
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    saved_files = []
-
-    for i, audio_entry in enumerate(audio_list):
-        audio_url = audio_entry.get("audio_url", {}).get("url", "")
-        if not audio_url.startswith("data:audio"):
-            log(f"Unexpected audio format in response", "warn")
-            continue
-
-        # Decode base64 data URL: data:audio/mpeg;base64,...
-        try:
-            b64_data = audio_url.split(",", 1)[1]
-            audio_bytes = base64.b64decode(b64_data)
-        except (IndexError, Exception) as e:
-            log(f"Failed to decode audio: {e}", "error")
-            continue
-
-        if len(audio_list) > 1:
-            # Multiple variations: output_1.mp3, output_2.mp3, etc.
-            stem = Path(output_path).stem
-            ext = Path(output_path).suffix
-            out_file = str(Path(output_path).parent / f"{stem}_{i + 1}{ext}")
-        else:
-            out_file = output_path
-
-        Path(out_file).write_bytes(audio_bytes)
-        saved_files.append(out_file)
-
-    if not saved_files:
-        _emit("error", "No audio files could be saved", level="error")
-        return None
-
-    # Report results
-    for f in saved_files:
-        file_size_kb = os.path.getsize(f) / 1024
-        actual_dur = get_audio_duration(f)
-        dur_str = f", {actual_dur:.1f}s" if actual_dur else ""
-        _emit("complete", f"Saved: {f} ({file_size_kb:.0f} KB{dur_str})",
-              pct=100, level="success")
-
-    _emit("cost", f"Time: {elapsed:.1f}s total (acemusic)", level="dim")
-
-    # Parse metadata from response content
-    metas = {}
-    content_text = message.get("content", "")
-    if content_text:
-        for line in content_text.split("\n"):
-            if "**BPM:**" in line:
-                try:
-                    metas["bpm"] = int(line.split("**BPM:**")[1].strip().split()[0])
-                except (ValueError, IndexError):
-                    pass
-            if "**Key:**" in line or "**Key Scale:**" in line:
-                key_part = line.split(":**", 1)[1].strip() if ":**" in line else ""
-                if key_part:
-                    metas["keyscale"] = key_part.split("\n")[0].strip()
-
-    # Build output
-    output = {
-        "success": True,
-        "output": saved_files[0] if len(saved_files) == 1 else saved_files,
-        "prompt": prompt,
-        "requested_duration": duration,
-        "elapsed_seconds": round(elapsed, 2),
-        "provider": "acemusic",
-        "model": payload.get("model", "unknown"),
-        "thinking": thinking,
-    }
-
-    if len(saved_files) > 1:
-        output["variations"] = len(saved_files)
-        output["files"] = saved_files
-
-    primary = saved_files[0]
-    actual_duration = get_audio_duration(primary)
-    if actual_duration:
-        output["actual_duration_seconds"] = round(actual_duration, 2)
-    output["file_size_kb"] = round(os.path.getsize(primary) / 1024, 1)
-
-    if metas:
-        output["metas"] = metas
-    if seed is not None:
-        output["seed"] = seed
-
-    return output
-
-
 # --- RunPod API ---
 
 # --- Generation functions (Modal/RunPod) ---
+
+def default_cloud(env=None) -> Optional[str]:
+    """The cloud to use when --cloud is not given: a self-hosted endpoint that is set up, or None."""
+    env = os.environ if env is None else env
+    if env.get("MODAL_MUSIC_GEN_ENDPOINT_URL"):
+        return "modal"
+    if env.get("RUNPOD_ACESTEP_ENDPOINT_ID") and env.get("RUNPOD_API_KEY"):
+        return "runpod"
+    return None
+
+
+NO_ENDPOINT = ("No music endpoint is set up. Deploy one on Modal with `uv run tools/modal_setup.py music_gen` "
+               "(about $0.01-0.03 a take), or on RunPod with `uv run tools/music_gen.py --setup`.")
+
+
+def take_paths(output_path: str, variations: int) -> list[str]:
+    """Where N takes are saved: <stem>_1<ext> to <stem>_N<ext>, or the path itself for one."""
+    if variations <= 1:
+        return [output_path]
+    out = Path(output_path)
+    return [str(out.parent / f"{out.stem}_{i + 1}{out.suffix}") for i in range(variations)]
+
 
 def generate_music(
     prompt: str,
@@ -652,7 +376,11 @@ def generate_music(
 
     if "output_url" in result:
         log("Downloading from R2...", "dim")
-        download_from_url(result["output_url"], output_path, verbose=False)
+        if download_from_url(result["output_url"], output_path, verbose=False):
+            # The GPU side leaves the result object in R2. Drop it once the
+            # download succeeded, so the bucket does not grow without bound.
+            if result.get("r2_key"):
+                delete_from_r2(result["r2_key"])
     elif "audio_base64" in result:
         with open(output_path, "wb") as f:
             f.write(base64.b64decode(result["audio_base64"]))
@@ -702,8 +430,15 @@ def generate_cover(
     json_output: bool = False,
     cloud: str = "runpod",
     progress=None,
+    lyrics: Optional[str] = None,
+    bpm: Optional[int] = None,
+    key_scale: Optional[str] = None,
+    time_signature: Optional[int] = None,
+    seed: Optional[int] = None,
+    vocal_language: str = "en",
 ) -> Optional[dict]:
-    """Generate a cover/style transfer from reference audio."""
+    """Generate a cover/style transfer from reference audio: the recording is re-performed in the prompt's style,
+    keeping its tune, and sung with `lyrics` if given."""
     if not Path(reference_path).exists():
         log(f"Reference file not found: {reference_path}", "error")
         return None
@@ -725,6 +460,10 @@ def generate_cover(
             "audio_format": audio_format,
         }
     }
+    extra = {"lyrics": lyrics, "bpm": bpm, "key_scale": key_scale, "time_signature": time_signature, "seed": seed}
+    payload["input"].update({k: v for k, v in extra.items() if v is not None})
+    if lyrics:
+        payload["input"]["vocal_language"] = vocal_language
 
     r2_payload = get_r2_payload_config()
     if r2_payload:
@@ -748,7 +487,11 @@ def generate_cover(
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
     if "output_url" in result:
-        download_from_url(result["output_url"], output_path, verbose=False)
+        if download_from_url(result["output_url"], output_path, verbose=False):
+            # The GPU side leaves the result object in R2. Drop it once the
+            # download succeeded, so the bucket does not grow without bound.
+            if result.get("r2_key"):
+                delete_from_r2(result["r2_key"])
     elif "audio_base64" in result:
         with open(output_path, "wb") as f:
             f.write(base64.b64decode(result["audio_base64"]))
@@ -823,7 +566,11 @@ def extract_stem(
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
     if "output_url" in result:
-        download_from_url(result["output_url"], output_path, verbose=False)
+        if download_from_url(result["output_url"], output_path, verbose=False):
+            # The GPU side leaves the result object in R2. Drop it once the
+            # download succeeded, so the bucket does not grow without bound.
+            if result.get("r2_key"):
+                delete_from_r2(result["r2_key"])
     elif "audio_base64" in result:
         with open(output_path, "wb") as f:
             f.write(base64.b64decode(result["audio_base64"]))
@@ -1126,8 +873,8 @@ def setup_runpod(gpu_id: str = "AMPERE_24,ADA_24", verbose: bool = True) -> dict
             print(f"Endpoint ID:  {result['endpoint_id']}")
             print()
             print("You can now run:")
-            print('  python tools/music_gen.py --prompt "Upbeat tech" --duration 60 --output music.mp3')
-            print('  python tools/music_gen.py --preset corporate-bg --duration 120 --output bg.mp3')
+            print('  uv run tools/music_gen.py --prompt "Upbeat tech" --duration 60 --output music.mp3')
+            print('  uv run tools/music_gen.py --preset corporate-bg --duration 120 --output bg.mp3')
             print()
 
     except Exception as e:
@@ -1166,8 +913,8 @@ Examples:
 
     # Musical control
     music_group = parser.add_argument_group("Musical Control")
-    music_group.add_argument("--duration", "-d", type=int, default=30,
-                             help="Duration in seconds (10-600, default: 30)")
+    music_group.add_argument("--duration", "-d", type=int, default=None,
+                             help="Duration in seconds (10-600, default: 30, or the input's length for --cover)")
     music_group.add_argument("--bpm", type=int, help="Tempo in BPM (30-300)")
     music_group.add_argument("--key", dest="key_scale", help="Musical key (e.g., 'C Major', 'Am', 'F# minor')")
     music_group.add_argument("--time-sig", type=int, choices=[2, 3, 4, 6],
@@ -1180,7 +927,7 @@ Examples:
     preset_group.add_argument("--brand", help="Brand name (loads hints from brands/<name>/brand.json)")
     preset_group.add_argument("--list-presets", action="store_true", help="List available scene presets")
 
-    # Cover / extract / repaint / continuation modes
+    # Cover / extract modes
     edit_group = parser.add_argument_group("Cover, Extract & Edit")
     edit_group.add_argument("--cover", action="store_true", help="Cover/style transfer mode")
     edit_group.add_argument("--reference", help="Reference audio for cover mode")
@@ -1188,15 +935,7 @@ Examples:
                             help="Cover strength 0.0-1.0 (default: 0.7)")
     edit_group.add_argument("--extract", metavar="TRACK",
                             help="Extract stem: vocals, drums, bass, guitar, piano, other")
-    edit_group.add_argument("--input", "-i", help="Input audio for extract/cover/repaint/continuation")
-    edit_group.add_argument("--repaint", action="store_true",
-                            help="Repaint mode: regenerate a time segment (acemusic only)")
-    edit_group.add_argument("--repaint-start", type=float,
-                            help="Repaint start time in seconds")
-    edit_group.add_argument("--repaint-end", type=float,
-                            help="Repaint end time in seconds")
-    edit_group.add_argument("--continuation", action="store_true",
-                            help="Continue from existing audio (acemusic only)")
+    edit_group.add_argument("--input", "-i", help="Input audio for extract/cover")
 
     # Output
     output_group = parser.add_argument_group("Output")
@@ -1211,24 +950,14 @@ Examples:
     adv_group.add_argument("--steps", type=int, default=8,
                            help="Inference steps (default: 8 for turbo, use 32-64 for base model)")
     adv_group.add_argument("--seed", type=int, help="Random seed for reproducibility")
-    adv_group.add_argument("--thinking", action="store_true", default=None,
-                           help="Enable 5Hz LM thinking mode for richer output (default for acemusic)")
-    adv_group.add_argument("--no-thinking", action="store_true",
-                           help="Disable thinking mode (faster generation)")
     adv_group.add_argument("--variations", type=int, default=1,
-                           help="Generate N variations (1-8, acemusic only, default: 1)")
-    adv_group.add_argument("--guidance-scale", type=float,
-                           help="Prompt adherence (1.0-15.0, default: 7.0)")
-    adv_group.add_argument("--infer-method", choices=["ode", "sde"],
-                           help="Inference method: ode (deterministic) or sde (stochastic)")
-    adv_group.add_argument("--sample-mode", action="store_true",
-                           help="Let LM auto-generate caption/lyrics from prompt (acemusic only)")
+                           help="Generate N takes (1-8, default: 1), saved as <output>_1 to <output>_N")
 
     # Cloud provider
     cloud_group = parser.add_argument_group("Cloud")
-    cloud_group.add_argument("--cloud", type=str, default="acemusic",
-                             choices=["acemusic", "modal", "runpod"],
-                             help="Cloud provider (default: acemusic)")
+    cloud_group.add_argument("--cloud", type=str, default=None,
+                             choices=["modal", "runpod"],
+                             help="Cloud provider (default: modal when its endpoint is in .env, then runpod)")
 
     # Setup
     setup_group = parser.add_argument_group("Setup")
@@ -1245,6 +974,13 @@ Examples:
 
     args = parser.parse_args()
 
+    # A cover reworks a track, so by default it keeps its length; a fixed 30s default cut a
+    # 46s bed to 30s without saying so. Generation keeps 30s.
+    if args.duration is None:
+        src = args.input or args.reference
+        src_len = get_audio_duration(src) if args.cover and src and Path(src).exists() else None
+        args.duration = int(-(-src_len // 1)) if src_len else 30
+
     # Handle --list-presets
     if args.list_presets:
         list_presets()
@@ -1259,120 +995,14 @@ Examples:
             sys.exit(1)
         sys.exit(0)
 
-    # Resolve thinking mode: default on for acemusic, off for self-hosted
-    if args.no_thinking:
-        thinking = False
-    elif args.thinking is True:
-        thinking = True
-    else:
-        thinking = args.cloud == "acemusic"
+    if args.cloud is None:
+        args.cloud = default_cloud()
+    if args.cloud is None and not args.dry_run:
+        parser.error(NO_ENDPOINT)
 
     # Create progress reporter
     from cloud_gpu import ProgressReporter
     reporter = ProgressReporter(mode=args.progress)
-
-    # Validate acemusic-only features
-    if args.cloud != "acemusic":
-        if args.repaint or args.continuation:
-            parser.error("--repaint and --continuation require --cloud acemusic")
-        if args.variations > 1:
-            parser.error("--variations requires --cloud acemusic")
-        if args.sample_mode:
-            parser.error("--sample-mode requires --cloud acemusic")
-
-    # Handle --repaint mode (acemusic only)
-    if args.repaint:
-        if not args.input:
-            parser.error("--repaint requires --input")
-        if not args.prompt:
-            parser.error("--repaint requires --prompt")
-        if args.repaint_start is None:
-            parser.error("--repaint requires --repaint-start")
-        if not args.output:
-            stem = Path(args.input).stem
-            args.output = f"{stem}_repainted.{args.audio_format}"
-
-        if args.dry_run:
-            result = {
-                "dry_run": True,
-                "mode": "repainting",
-                "input": args.input,
-                "repaint_start": args.repaint_start,
-                "repaint_end": args.repaint_end,
-                "prompt": args.prompt,
-                "output": args.output,
-            }
-            print(json.dumps(result, indent=2) if args.json else f"Would repaint {args.input} [{args.repaint_start}s-{args.repaint_end}s]")
-            sys.exit(0)
-
-        print()
-        result = call_acemusic_api(
-            prompt=args.prompt,
-            output_path=args.output,
-            duration=args.duration,
-            bpm=args.bpm,
-            key_scale=args.key_scale,
-            lyrics=args.lyrics,
-            vocal_language=args.vocal_language,
-            audio_format=args.audio_format,
-            seed=args.seed,
-            thinking=thinking,
-            task_type="repainting",
-            src_audio_path=args.input,
-            repaint_start=args.repaint_start,
-            repaint_end=args.repaint_end,
-            guidance_scale=args.guidance_scale,
-            infer_method=args.infer_method,
-            json_output=args.json,
-            progress=reporter,
-        )
-        if args.json and result:
-            print(json.dumps(result, indent=2))
-        sys.exit(0 if result else 1)
-
-    # Handle --continuation mode (acemusic only)
-    if args.continuation:
-        if not args.input:
-            parser.error("--continuation requires --input")
-        if not args.prompt:
-            parser.error("--continuation requires --prompt")
-        if not args.output:
-            stem = Path(args.input).stem
-            args.output = f"{stem}_continued.{args.audio_format}"
-
-        if args.dry_run:
-            result = {
-                "dry_run": True,
-                "mode": "continuation",
-                "input": args.input,
-                "prompt": args.prompt,
-                "output": args.output,
-            }
-            print(json.dumps(result, indent=2) if args.json else f"Would continue {args.input}")
-            sys.exit(0)
-
-        print()
-        result = call_acemusic_api(
-            prompt=args.prompt,
-            output_path=args.output,
-            duration=args.duration,
-            bpm=args.bpm,
-            key_scale=args.key_scale,
-            lyrics=args.lyrics,
-            vocal_language=args.vocal_language,
-            audio_format=args.audio_format,
-            seed=args.seed,
-            thinking=thinking,
-            task_type="continuation",
-            src_audio_path=args.input,
-            guidance_scale=args.guidance_scale,
-            infer_method=args.infer_method,
-            json_output=args.json,
-            progress=reporter,
-        )
-        if args.json and result:
-            print(json.dumps(result, indent=2))
-        sys.exit(0 if result else 1)
 
     # Handle --extract mode
     if args.extract:
@@ -1430,27 +1060,17 @@ Examples:
             print(json.dumps(result, indent=2) if args.json else f"Would create cover of {ref}")
             sys.exit(0)
 
-        if args.cloud == "acemusic":
-            result = call_acemusic_api(
-                prompt=args.prompt,
-                output_path=args.output,
-                duration=args.duration,
-                audio_format=args.audio_format,
-                seed=args.seed,
-                thinking=thinking,
-                task_type="cover",
-                src_audio_path=ref,
-                cover_strength=args.cover_strength,
-                guidance_scale=args.guidance_scale,
-                infer_method=args.infer_method,
-                json_output=args.json,
-                progress=reporter,
-            )
-        else:
-            result = generate_cover(
+        takes = max(1, args.variations or 1)
+        results = []
+        for k in range(takes):  # (one call a take, each its own seed: the cover endpoint makes one at a time)
+            out = args.output
+            if takes > 1:
+                o = Path(args.output)
+                out = str(o.with_name(f"{o.stem}_{k + 1}{o.suffix}"))
+            results.append(generate_cover(
                 reference_path=ref,
                 prompt=args.prompt,
-                output_path=args.output,
+                output_path=out,
                 duration=args.duration,
                 cover_strength=args.cover_strength,
                 steps=args.steps,
@@ -1458,7 +1078,14 @@ Examples:
                 json_output=args.json,
                 cloud=args.cloud,
                 progress=reporter,
-            )
+                lyrics=args.lyrics,
+                bpm=args.bpm,
+                key_scale=args.key_scale,
+                time_signature=args.time_sig,
+                seed=(args.seed + k) if args.seed is not None else None,
+                vocal_language=args.vocal_language,
+            ))
+        result = results[0] if takes == 1 else (results if all(results) else None)
         if args.json and result:
             print(json.dumps(result, indent=2))
         sys.exit(0 if result else 1)
@@ -1523,29 +1150,16 @@ Examples:
         sys.exit(0)
 
     print()
-    if args.cloud == "acemusic":
-        result = call_acemusic_api(
+    # Takes on a self-hosted endpoint are one request each, saved as <stem>_1<ext> to <stem>_N<ext>. A given
+    # seed moves on by one per take, so the takes differ.
+    takes = []
+    paths = take_paths(args.output, args.variations)
+    for i, path in enumerate(paths):
+        if len(paths) > 1:
+            log(f"Take {i + 1}/{len(paths)}", "info")
+        take = generate_music(
             prompt=prompt,
-            output_path=args.output,
-            duration=args.duration,
-            bpm=bpm,
-            key_scale=key_scale,
-            time_signature=args.time_sig,
-            lyrics=args.lyrics,
-            vocal_language=args.vocal_language,
-            audio_format=args.audio_format,
-            seed=args.seed,
-            thinking=thinking,
-            variations=args.variations,
-            guidance_scale=args.guidance_scale,
-            infer_method=args.infer_method,
-            json_output=args.json,
-            progress=reporter,
-        )
-    else:
-        result = generate_music(
-            prompt=prompt,
-            output_path=args.output,
+            output_path=path,
             duration=args.duration,
             bpm=bpm,
             key_scale=key_scale,
@@ -1554,11 +1168,21 @@ Examples:
             vocal_language=args.vocal_language,
             steps=args.steps,
             audio_format=args.audio_format,
-            seed=args.seed,
+            seed=None if args.seed is None else args.seed + i,
             json_output=args.json,
             cloud=args.cloud,
             progress=reporter,
         )
+        if take:
+            takes.append(take)
+        elif len(paths) > 1:
+            log(f"Take {i + 1} failed; keeping the others", "warn")
+    result = None
+    if takes and len(paths) > 1:
+        result = {**takes[0], "outputs": [t.get("output") for t in takes], "variations": len(takes),
+                  "requested_variations": len(paths)}
+    elif takes:
+        result = takes[0]
 
     if args.json and result:
         print(json.dumps(result, indent=2))

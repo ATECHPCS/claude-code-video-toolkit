@@ -4,13 +4,13 @@ Generate sound effects using ElevenLabs Sound Effects API.
 
 Usage:
     # Generate a single sound effect
-    python tools/sfx.py --prompt "Soft whoosh transition" --duration 1.5 --output whoosh.mp3
+    uv run tools/sfx.py --prompt "Soft whoosh transition" --duration 1.5 --output whoosh.mp3
 
     # Generate with stronger prompt adherence
-    python tools/sfx.py --prompt "Thunder crack" --duration 3 --influence 0.5 --output thunder.mp3
+    uv run tools/sfx.py --prompt "Thunder crack" --duration 3 --influence 0.5 --output thunder.mp3
 
     # JSON output for machine parsing
-    python tools/sfx.py --prompt "UI click" --duration 0.5 --output click.mp3 --json
+    uv run tools/sfx.py --prompt "UI click" --duration 0.5 --output click.mp3 --json
 """
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ import json
 import os
 import sys
 from pathlib import Path
+
+from media_spend import record_spend
 
 from dotenv import load_dotenv
 from elevenlabs.client import ElevenLabs
@@ -48,7 +50,7 @@ PRESETS = {
     },
     "pop": {
         "prompt": "Soft pop sound, bubble pop, light playful UI sound",
-        "duration": 0.3,
+        "duration": 0.5,  # ElevenLabs' minimum; 0.3 was rejected on every call
     },
     "slide": {
         "prompt": "Smooth slide sound, panel sliding, drawer opening, subtle movement",
@@ -63,9 +65,9 @@ def parse_args():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=f"""
 Examples:
-  python tools/sfx.py --prompt "Thunder rumbling" --duration 5 --output thunder.mp3
-  python tools/sfx.py --preset whoosh --output public/audio/sfx-whoosh.mp3
-  python tools/sfx.py --prompt "Footsteps on wood" --duration 3 --influence 0.5 --output steps.mp3
+  uv run tools/sfx.py --prompt "Thunder rumbling" --duration 5 --output thunder.mp3
+  uv run tools/sfx.py --preset whoosh --output public/audio/sfx-whoosh.mp3
+  uv run tools/sfx.py --prompt "Footsteps on wood" --duration 3 --influence 0.5 --output steps.mp3
 
 Available presets: {', '.join(PRESETS.keys())}
         """,
@@ -231,6 +233,7 @@ def main():
     with open(output_path, "wb") as f:
         for chunk in sfx:
             f.write(chunk)
+    record_spend("sfx.py", "elevenlabs", "audio_seconds", duration)
 
     # Get actual duration if ffprobe available
     actual_duration = get_audio_duration(str(output_path))

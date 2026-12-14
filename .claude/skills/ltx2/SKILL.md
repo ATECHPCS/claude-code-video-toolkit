@@ -7,24 +7,25 @@ description: AI video generation with LTX-2.3 22B — text-to-video, image-to-vi
 
 Generate ~5 second video clips from text prompts or images using the LTX-2.3 22B DiT model.
 Runs on Modal (A100-80GB). Requires `MODAL_LTX2_ENDPOINT_URL` in `.env`.
+LTX-2.5 is a deploy-time opt-in on the same endpoint; see [LTX-2.5 (opt-in)](#ltx-25-opt-in).
 
 ## Quick Reference
 
 ```bash
 # Text-to-video
-python3 tools/ltx2.py --prompt "A sunset over the ocean, golden light on waves, cinematic" --output sunset.mp4
+uv run tools/ltx2.py --prompt "A sunset over the ocean, golden light on waves, cinematic" --output sunset.mp4
 
 # Image-to-video (animate a still image)
-python3 tools/ltx2.py --prompt "Gentle camera drift, soft ambient motion" --input photo.jpg --output animated.mp4
+uv run tools/ltx2.py --prompt "Gentle camera drift, soft ambient motion" --input photo.jpg --output animated.mp4
 
 # Custom resolution and duration
-python3 tools/ltx2.py --prompt "..." --width 1024 --height 576 --num-frames 161 --output wide.mp4
+uv run tools/ltx2.py --prompt "..." --width 1024 --height 576 --num-frames 161 --output wide.mp4
 
 # Fast mode (fewer steps, quicker)
-python3 tools/ltx2.py --prompt "..." --quality fast --output quick.mp4
+uv run tools/ltx2.py --prompt "..." --quality fast --output quick.mp4
 
 # Reproducible output
-python3 tools/ltx2.py --prompt "..." --seed 42 --output reproducible.mp4
+uv run tools/ltx2.py --prompt "..." --seed 42 --output reproducible.mp4
 ```
 
 ## Parameters
@@ -46,7 +47,9 @@ python3 tools/ltx2.py --prompt "..." --seed 42 --output reproducible.mp4
 
 ## Style LoRAs
 
-Style LoRAs bias the output toward a specific visual aesthetic. They're baked into the Modal image and selected per-request; switching LoRAs forces a pipeline rebuild (~60s one-time cost per container lifetime per switch).
+Style LoRAs bias the output toward a specific visual aesthetic. They're baked into the Modal image and selected per-request; switching LoRAs rebuilds the server pipeline.
+
+**On an `LTX2_VERSION=2.5` deployment:** the presets below were trained on LTX-2.3. `crt-terminal` was checked on 2.5 (2026-10-12) and does not reproduce its CRT look there: it changes the output, but the result is a photoreal scene with green text. Use a 2.3 deployment for it. Keys that don't match are skipped without an error, so compare any other 2.3 LoRA with 2.3 before relying on it.
 
 ### `crt-terminal` — CRT / pixel-art terminals
 
@@ -54,7 +57,7 @@ Base: LTX-2.3 22B, trained by [@lovis93](https://huggingface.co/lovis93/crt-anim
 
 ```bash
 # Trigger word is auto-prepended — write the prompt normally
-python3 tools/ltx2.py --lora crt-terminal \
+uv run tools/ltx2.py --lora crt-terminal \
   --prompt "a terminal typing out \"\\$ claude --continue\" character by character in glowing green pixel font, scanlines, phosphor glow, low choppy frame rate, hacker mood" \
   --output crt_claude.mp4
 ```
@@ -128,27 +131,37 @@ Keep prompts under 200 words. Be specific about the scene.
 ### B-Roll Clips
 Generate atmospheric 5s shots for cutaways between narrated scenes:
 ```bash
-python3 tools/ltx2.py --prompt "Futuristic holographic interface, glowing data visualizations, clean workspace, cinematic" --output broll_tech.mp4
-python3 tools/ltx2.py --prompt "Aerial view of European city at golden hour, modern architecture" --output broll_europe.mp4
+uv run tools/ltx2.py --prompt "Futuristic holographic interface, glowing data visualizations, clean workspace, cinematic" --output broll_tech.mp4
+uv run tools/ltx2.py --prompt "Aerial view of European city at golden hour, modern architecture" --output broll_europe.mp4
 ```
 
 ### Animated Slide Backgrounds
 Feed a slide screenshot and add subtle motion:
 ```bash
-python3 tools/ltx2.py --prompt "Gentle particle effects, soft ambient light shifts, very slight camera drift" --input slide.png --output animated_slide.mp4
+uv run tools/ltx2.py --prompt "Gentle particle effects, soft ambient light shifts, very slight camera drift" --input slide.png --output animated_slide.mp4
 ```
 
 ### Animated Portraits
 Bring still headshots to life:
 ```bash
-python3 tools/ltx2.py --prompt "Subtle natural head movement, warm expression, professional lighting" --input headshot.png --output animated_portrait.mp4
+uv run tools/ltx2.py --prompt "Subtle natural head movement, warm expression, professional lighting" --input headshot.png --output animated_portrait.mp4
 ```
+
+**Keeping a real person the same person** (learned animating colleagues' profile photos, 2026-11):
+- Feed the uncropped portrait (704x768); a tight 16:9 crop of a face makes LTX hard-cut to a stranger. Crop in
+  Remotion with `objectFit: cover` instead.
+- Lead with "Static camera, medium shot, framing stays exactly the same, no zoom, no cuts" (not "tripod": it
+  can draw one into the frame), end
+  with "the same person, the same face and clothes throughout, no text". Avoid "opening credits", "camera pushes
+  in" and "title".
+- One gentle action per clip. About one clip in three still needs a re-roll or a trim, so check every clip with
+  `contact_sheet.py clip.mp4 --count 6`. Full method: `.claude/skills/parody-short/people.md`.
 
 ### Stylized Character Cameo (SadTalker Alternative)
 For non-realistic faces — fantasy characters, masked figures, heavy beards, helmets, illustrations — SadTalker often produces uncanny or broken lip sync because it's trained on photoreal humans. LTX-2 image-to-video is frequently a better choice when **lip-sync precision isn't critical** (the viewer's brain fills in the gap as long as something is moving). Prompt for *motion + atmosphere*, not phonemes:
 
 ```bash
-python3 tools/ltx2.py \
+uv run tools/ltx2.py \
   --input character_portrait.png \
   --prompt "Ancient warrior speaks slowly with gravitas, beard shifts subtly, glowing aura pulses, embers drift past, slow head movement, cinematic close-up, mystical atmosphere" \
   --width 768 --height 768 \
@@ -170,7 +183,7 @@ python3 tools/ltx2.py \
 ### Branded Intro/Outro
 Generate abstract motion backgrounds for title cards:
 ```bash
-python3 tools/ltx2.py --prompt "Dark moody background with flowing blue and coral light streaks, bokeh particles, cinematic tech atmosphere, no text" --output intro_bg.mp4
+uv run tools/ltx2.py --prompt "Dark moody background with flowing blue and coral light streaks, bokeh particles, cinematic tech atmosphere, no text" --output intro_bg.mp4
 ```
 
 ### Combining with Other Tools
@@ -188,10 +201,10 @@ LTX-2 generates raw clips. Combine with the rest of the toolkit:
 ## Technical Details
 
 - **Model:** LTX-2.3 22B DiT (Lightricks), bf16
-- **GPU:** A100-80GB on Modal (~$4.68/hr)
+- **GPU:** A100-80GB on Modal (~$2.50/hr)
 - **Inference:** ~2.5 min per clip (768x512, 121 frames, 30 steps)
-- **Cost:** ~$0.20-0.25 per 5s clip
-- **Cold start:** ~60-90s (loading ~55GB weights)
+- **Cost:** ~$0.07 per 5s clip warm, ~$0.12 cold at $2.50/hr (benchmark in docs/ltx2.md)
+- **Weights:** ~80GB baked into the image. Not kept in VRAM between requests: every request (warm or cold) loads the text encoder and the transformer for each stage, then frees them
 - **Output:** H.264 MP4 with synchronized ambient audio (24fps)
 - **Max duration:** ~8s (193 frames) per clip
 
@@ -207,16 +220,40 @@ LTX-2 generates raw clips. Combine with the rest of the toolkit:
 
 ```bash
 # 1. Create Modal secret for HuggingFace (one-time)
-modal secret create huggingface-token HF_TOKEN=hf_your_token
+uv run modal secret create huggingface-token HF_TOKEN=hf_your_token
 
-# 2. Deploy (downloads ~55GB of weights, takes ~10 min)
-modal deploy docker/modal-ltx2/app.py
+# 2. Deploy (downloads ~80GB of weights, takes ~10 min)
+uv run modal deploy docker/modal-ltx2/app.py
 
 # 3. Save endpoint URL to .env
 echo "MODAL_LTX2_ENDPOINT_URL=https://yourname--video-toolkit-ltx2-ltx2-generate.modal.run" >> .env
 
+# The endpoint refuses a call without a proxy token: MODAL_PROXY_TOKEN_ID and
+# MODAL_PROXY_TOKEN_SECRET in .env ("Proxy token" in docs/modal-setup.md).
+
 # 4. Test
-python3 tools/ltx2.py --prompt "A candle flickering on a dark table, cinematic" --output test.mp4
+uv run tools/ltx2.py --prompt "A candle flickering on a dark table, cinematic" --output test.mp4
 ```
 
-**Important:** HuggingFace token needs read-access scope. Accept the [Gemma 3 license](https://huggingface.co/google/gemma-3-12b-it-qat-q4_0-unquantized) before deploying. Unauthenticated downloads are severely rate-limited.
+**Important:** HuggingFace token needs read-access scope. Its account needs access to Google's gated [Gemma 3 text encoder](https://huggingface.co/google/gemma-3-12b-it-qat-q4_0-unquantized); Google approves these requests by hand, so ask before deploying. Unauthenticated downloads are severely rate-limited.
+
+## LTX-2.5 (opt-in)
+
+`LTX2_VERSION=2.5` at deploy time swaps LTX-2.3 for LTX-2.5 behind the same endpoint, request format and tool. LTX-2.3 stays the default: benchmarked against it, 2.5 is ~25-45% slower per clip and the `crt-terminal` LoRA only works on 2.3 (see `docs/ltx2.md`).
+
+```bash
+# Git Bash / macOS / Linux. In PowerShell: $env:LTX2_VERSION='2.5' first, and
+# Remove-Item Env:LTX2_VERSION before deploying 2.3 again.
+LTX2_VERSION=2.5 uv run modal deploy --strategy recreate docker/modal-ltx2/app.py
+
+# Back to 2.3 (its cached image is reused, nothing rebuilds)
+uv run modal deploy --strategy recreate docker/modal-ltx2/app.py
+```
+
+- **Access:** `Lightricks/LTX-2.5` is gated. Click "Agree and Access" on [the model page](https://huggingface.co/Lightricks/LTX-2.5) with the token's account first (approved automatically; it shares your contact info). It bundles a Gemma 4 text encoder, so 2.5 doesn't need the Gemma 3 access.
+- **License:** LTX-2.x Community License. Free under $10M annual revenue, commercial use included; don't remove watermark or provenance features.
+- **Check:** the tool prints `Model: Lightricks/LTX-2.5` (or `Lightricks/LTX-2.3`) after each clip.
+- **LoRAs:** `crt-terminal` doesn't keep its look on 2.5, see Style LoRAs above.
+- **Speed:** about 25-45% slower per clip than 2.3 (benchmark in `docs/ltx2.md`).
+
+Details, differences and the benchmark plan: `docs/ltx2.md`.

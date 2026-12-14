@@ -24,10 +24,11 @@ On invocation, assess current state and adapt:
 ```
 1. Check .env exists — if not, create from .env.example
 2. Read current .env values (which keys are set vs placeholder)
-3. Check prerequisites: node --version, python3 --version, ffmpeg -version
-4. Check pip packages: python3 -c "import dotenv; import requests"
-5. Check Modal CLI: modal --version (if installed)
-6. Check for existing Modal apps: modal app list (if authenticated)
+3. Check prerequisites: node --version, uv --version, ffmpeg -version
+   (verify_setup.py also reports optional components: Blender)
+4. Check Python deps: uv run python -c "import dotenv; import requests"
+5. Check Modal CLI: uv run modal --version (if installed)
+6. Check for existing Modal apps: uv run modal app list (if authenticated)
 7. Summarize what's ready vs what needs setup
 ```
 
@@ -39,15 +40,17 @@ Show a clear status overview before asking anything:
 Toolkit Setup
 
 Prerequisites:
-  [check] Node.js 20.x
+  [check] Node.js 24.x
   [check] Python 3.12
   [check] FFmpeg 7.1
-  [check] pip packages installed
+  [check] Python deps installed (uv)
 
 Cloud GPU:      Not configured
 File transfer:  Not configured (using free fallback services)
 Voice:          Not configured
+Music:          Not configured (Modal music_gen app)
 ElevenLabs:     Not configured (optional, paid)
+3D (Blender):   Not installed (optional)
 
 Let's get you set up! We'll go through each feature one at a time.
 You can skip any step and come back later with /setup.
@@ -58,9 +61,10 @@ You can skip any step and come back later with /setup.
 ```
 Toolkit Setup — All Configured
 
-Cloud GPU:      Modal (7 tools deployed)
+Cloud GPU:      Modal (8 apps deployed)
 File transfer:  Cloudflare R2 (bucket: video-toolkit)
 Voice:          Qwen3-TTS (speaker: Ryan)
+Music:          ACE-Step API key set
 ElevenLabs:     Configured
 
 Everything looks good! Want me to run a quick verification test?
@@ -74,14 +78,53 @@ Check and report. Don't install anything automatically — just tell the user wh
 
 ### Required
 
-- **Node.js 18+**: `node --version`. If missing: "Install from https://nodejs.org/ — needed to render videos"
+- **Node.js 22+ (24 LTS recommended)**: `node --version`. If missing: "Install from https://nodejs.org/ — needed to render videos". If it is 18 or 20, it still works, but both are end of life: suggest `nvm install 24 && nvm alias default 24`
 - **Claude Code**: Already running if they're seeing this command
 
 ### Recommended
 
-- **Python 3.9+**: `python3 --version`. If missing: "Install from https://python.org/ — needed for AI voiceover, image editing, and all cloud GPU tools"
-- **pip packages**: `python3 -c "import dotenv; import requests"`. If missing: guide through `pip install -r tools/requirements.txt` (or venv setup)
+- **uv**: `uv --version`. If missing: "Install with `curl -LsSf https://astral.sh/uv/install.sh | sh` (macOS/Linux) or `powershell -c \"irm https://astral.sh/uv/install.ps1 | iex\"` (Windows) — manages Python and all toolkit dependencies; needed for AI voiceover, image editing, and all cloud GPU tools"
+- **Python deps**: `uv run python -c "import dotenv; import requests"`. If missing: run `uv sync` from the toolkit root (uv installs a compatible Python automatically if needed)
 - **FFmpeg**: `ffmpeg -version`. If missing: "Install with `brew install ffmpeg` (macOS) or see https://ffmpeg.org/ — needed for media conversion"
+
+### Optional
+
+- **Blender 4.2+**: reported by `verify_setup.py` under "Optional" (or `uv run tools/blender_render.py doctor
+  --no-bench`). Only `tools/blender_render.py` uses it (3D character shots, reveals and product shots from a shot
+  spec), and it is experimental. If it's found, say so in the status and that `/video` will suggest 3D shots where
+  they fit. If it isn't, show one line ("3D (Blender): not installed, optional") and move on: don't count it as
+  missing, and install nothing. `docs/blender.md` has the install command per platform.
+
+### Windows only
+
+**Export `PYTHONIOENCODING=utf-8` before running any deploy command in this wizard.** On
+Windows, a piped/captured stdout defaults to the `cp1252` codec. Modal's deploy progress
+output contains box-drawing characters it cannot encode, so `modal deploy` aborts partway
+through the image build with:
+
+```
+'charmap' codec can't encode characters in position 3-42: character maps to <undefined>
+```
+
+The build itself is fine — only the *printing* fails, which makes this look like a broken
+deploy or a network problem rather than an encoding one. Every deploy in Phase 4 fails
+identically without it.
+
+Set it for the shell you run the deploys in:
+
+```bash
+export PYTHONIOENCODING=utf-8   # Git Bash
+$env:PYTHONIOENCODING = 'utf-8' # PowerShell
+```
+
+Offer to make it permanent so the user does not hit this again outside this wizard:
+
+```powershell
+[Environment]::SetEnvironmentVariable('PYTHONIOENCODING','utf-8','User')
+```
+
+See `docs/modal-setup.md` for the rest of the Windows prerequisites (notably the
+Microsoft Store `python3` stub).
 
 ### Output
 
@@ -106,9 +149,10 @@ Explain what cloud GPU enables:
 - AI image generation (FLUX.2) — title backgrounds, thumbnails
 - AI image editing (Qwen-Edit) — transform photos, add effects
 - AI upscaling (RealESRGAN) — enhance image quality
-- AI music generation (ACE-Step) — background music, jingles
-- Talking heads (SadTalker) — animated presenters from a photo
+- AI music generation (ACE-Step): where music runs; there is no hosted alternative
+- Talking heads (SoulX-FlashHead, SadTalker) — animated presenters from a photo
 - Watermark removal (ProPainter) — clean up stock footage
+- AI video clips (LTX-2): a ninth app, deployed on its own after the rest (it needs a Hugging Face token)
 
 Then present the choice:
 
@@ -116,19 +160,29 @@ Then present the choice:
 
 Frame the pitch:
 - **$30/month free compute** on the Starter plan — just requires adding a payment method
-- All 7 toolkit tools typically cost $0.50-2.00/month with normal use
+- A deployed app that isn't called costs nothing. What a call costs, read off Modal's bill for a batch
+  (2026-11-16, `docs/modal-setup.md`): under a cent a voice line, about a cent an image, about 11 cents an
+  LTX-2 video clip. Don't quote a monthly figure: it depends on what the user makes, and
+  `uv run modal billing report` shows theirs
 - Faster cold starts than RunPod
 - Scale to zero — no charges when idle
-- Simple deployment: `modal deploy docker/modal-xxx/app.py`
+- Simple deployment: `uv run tools/modal_setup.py <app>` (deploys and writes `.env`)
 
 Setup flow:
 ```
-1. pip install modal
-2. python3 -m modal setup
+1. uv sync --extra modal
+2. uv run modal setup
    → Opens browser for authentication
    → Creates ~/.modal.toml with credentials
-3. Verify: modal app list
+3. Verify: uv run modal app list
+4. Proxy token: the user creates one at https://modal.com/settings/proxy-auth-tokens
+   (with the environment the apps are in, usually main, turned on for it)
+   and puts MODAL_PROXY_TOKEN_ID and MODAL_PROXY_TOKEN_SECRET in .env
 ```
+
+The endpoints are deployed with `requires_proxy_auth=True`, so step 4 is required: without
+the token every tool gets a 401. It is a different token from the one in `~/.modal.toml`.
+Don't ask the user to paste the secret into the chat; have them edit `.env` themselves.
 
 ### Option B: RunPod
 
@@ -208,7 +262,7 @@ R2_BUCKET_NAME=video-toolkit
 
 Test R2 connectivity:
 ```bash
-python3 -c "
+uv run python -c "
 import sys; sys.path.insert(0, 'tools')
 from file_transfer import upload_to_r2, delete_from_r2
 import tempfile, os
@@ -234,7 +288,7 @@ else:
 
 ### Tool Selection
 
-Present all 7 tools with descriptions and let user choose:
+Present the seven choices (eight apps: talking heads is two) with descriptions and let user choose:
 
 ```
 Which AI tools would you like to set up?
@@ -243,13 +297,15 @@ Which AI tools would you like to set up?
      Free AI voiceovers — 9 speakers, voice cloning, tone presets
      This is the most-used tool in the toolkit.
 
-  2. [recommended] Images (FLUX.2 Klein)
+  2. [recommended] Images (FLUX.2 klein)
      Generate title backgrounds, scene illustrations, thumbnails
      Fast: ~3s per image on warm GPU
+     Default klein-4B (Apache-2.0); klein-9B is a non-commercial opt-in
 
-  3. Image Editing (Qwen-Image-Edit)
+  3. Image Editing (Qwen-Image-Edit-2511)
      Transform photos — add/remove objects, change style, backgrounds
-     Note: Large model, ~8 min cold start on first use
+     Note: Large model, ~2 min cold start
+     Qwen-Image-2.1 is a non-commercial opt-in (up to 10 input images)
 
   4. Upscaling (RealESRGAN)
      Enhance image quality 2x or 4x with AI
@@ -259,9 +315,11 @@ Which AI tools would you like to set up?
      Generate background music, jingles, vocals
      8 scene presets: corporate, ambient, dramatic, tension, cta...
 
-  6. Talking Heads (SadTalker)
+  6. Talking Heads (SoulX-FlashHead + SadTalker)
      Animate a portrait photo with lip-sync from audio
      Great for narrator Picture-in-Picture
+     SoulX is the default (Modal only, one-off 15GB weights download);
+     SadTalker is the cheap draft option
 
   7. Watermark Removal (ProPainter)
      Remove watermarks from video using AI inpainting
@@ -270,44 +328,58 @@ Which AI tools would you like to set up?
   s. Skip for now
 ```
 
-Recommend "all" — with Modal's free tier, there's no cost to having them deployed (they scale to zero).
+Recommend "all": there's no cost to having them deployed (they scale to zero), and `--all` deploys the
+eight apps behind these seven choices. Say that video clips (LTX-2) are one more command afterwards.
 
 ### Modal Deployment Flow
 
-For each selected tool, run `modal deploy` and capture the endpoint URL:
+Deploy the selected apps with `tools/modal_setup.py`. It deploys one at a time (Modal
+rate-limits parallel `AppCreate`), runs SoulX's `populate_weights` first, reads each
+endpoint URL from Modal's API, and writes it to `.env`. Don't parse URLs out of the deploy
+log yourself, because Modal wraps and truncates them.
 
 ```bash
-# Deploy each app and capture the URL from output
-modal deploy docker/modal-qwen3-tts/app.py
-modal deploy docker/modal-flux2/app.py
-modal deploy docker/modal-image-edit/app.py
-modal deploy docker/modal-upscale/app.py
-modal deploy docker/modal-music-gen/app.py
-modal deploy docker/modal-sadtalker/app.py
-modal deploy docker/modal-propainter/app.py
+# Windows: required, or the deploys die with a 'charmap' codec error mid-build.
+# Harmless everywhere else.
+export PYTHONIOENCODING=utf-8
+
+uv run tools/modal_setup.py --all                       # "all of the above"
+uv run tools/modal_setup.py qwen3_tts flux2 soulx       # or just the chosen ones
 ```
 
-After each deploy, Modal prints the endpoint URL. Parse it and save to .env:
-```
-MODAL_QWEN3_TTS_ENDPOINT_URL=https://username--video-toolkit-qwen3-tts-...modal.run
-MODAL_FLUX2_ENDPOINT_URL=https://username--video-toolkit-flux2-...modal.run
-```
+Map menu choices to app names: `qwen3_tts`, `flux2`, `image_edit`, `upscale`,
+`music_gen`, `sadtalker`, `soulx`, `dewatermark` (ProPainter). `--all` deploys these
+eight. `ltx2` is never included: offer it separately, and only after the user confirms
+the Hugging Face secret and their Gemma 3 access (see `docs/modal-setup.md`).
 
-**Important**: The deploy output contains the URL. Look for lines containing `.modal.run` in the output. The URL format is typically:
-`https://{username}--{app-name}-{class}-{method}.modal.run`
+Deploys stream their logs and can take 5-15 minutes each on a first build, so run the
+command in the background and report each app's `OK`/`!!` line as it lands. A failed app
+prints a hint (payment method, rate limit, Hugging Face access, image builder version);
+fix it and re-run with just that app's name.
+
+On a new Modal workspace the first deploy fails at once with `This version of the modal
+client supports the following image builder versions ... You are using '2026.10'`, and
+the tool retries it with `MODAL_IMAGE_BUILDER_VERSION=2025.06`, which the rest of the run
+keeps. That is expected: the workspace defaults to a builder version newer than the
+toolkit's Modal client knows. Don't stop the run or upgrade `modal`. Only a deploy by
+hand needs the variable exported first (see `docs/modal-setup.md`).
+
+If the user already deployed some apps by hand, `uv run tools/modal_setup.py --sync-env`
+writes the live URLs to `.env` without redeploying anything. `--list` shows what's
+deployed and whether `.env` agrees.
 
 ### RunPod Deployment Flow
 
 For each selected tool, run the `--setup` command:
 
 ```bash
-python3 tools/qwen3_tts.py --setup
-python3 tools/flux2.py --setup
-python3 tools/image_edit.py --setup
-python3 tools/upscale.py --setup
-python3 tools/music_gen.py --setup
-python3 tools/sadtalker.py --setup
-python3 tools/dewatermark.py --setup
+uv run tools/qwen3_tts.py --setup
+uv run tools/flux2.py --setup
+uv run tools/image_edit.py --setup
+uv run tools/upscale.py --setup
+uv run tools/music_gen.py --setup
+uv run tools/sadtalker.py --setup
+uv run tools/dewatermark.py --setup
 ```
 
 Each `--setup` command creates a RunPod template + endpoint and saves the endpoint ID to .env automatically.
@@ -318,17 +390,21 @@ After deployment, run a quick test for at least one tool to verify the pipeline 
 
 **If Qwen3-TTS was deployed (most common):**
 ```bash
-python3 tools/qwen3_tts.py --text "Setup complete! Your video toolkit is ready." \
-  --speaker Ryan --tone warm --output /tmp/setup-test.mp3 \
+uv run tools/qwen3_tts.py --text "Setup complete! Your video toolkit is ready." \
+  --speaker Ryan --tone warm --output setup-test.mp3 \
   --cloud modal
 ```
 
 Check that it produces an audio file. If it does, the full pipeline (upload → cloud GPU → download) is working.
+The first call to an app after a deploy is a cold start (45 s for the Qwen3-TTS line and 35 s for the FLUX.2
+image, measured 2026-11-16; the second calls took 8 s and 5 s), so
+say that it is loading, not stuck. The outputs land in the toolkit folder (`/tmp` isn't there on Windows); play
+or show them to the user, then delete them or keep them out of git.
 
 **If FLUX.2 was deployed:**
 ```bash
-python3 tools/flux2.py --prompt "A minimal geometric logo on dark background" \
-  --output /tmp/setup-test.png --cloud modal
+uv run tools/flux2.py --prompt "A minimal geometric logo on dark background" \
+  --output setup-test.png --cloud modal
 ```
 
 ---
@@ -340,7 +416,7 @@ python3 tools/flux2.py --prompt "A minimal geometric logo on dark background" \
 "For voiceovers in your videos, you have two options:
 
 **Qwen3-TTS (recommended, free)**
-Self-hosted on your cloud GPU. 9 built-in speakers, tone presets (warm, professional, excited...), and voice cloning. This is what most toolkit users use.
+Self-hosted on your cloud GPU. 9 built-in speakers (two English, the rest Chinese, Japanese and Korean), tone presets (warm, professional, excited...), and voice cloning. This is what most toolkit users use.
 
 **ElevenLabs (optional, paid)**
 Premium cloud TTS with a large voice library. Pay-per-character. Better for some specific voice styles, but Qwen3-TTS is comparable quality for most use cases."
@@ -351,13 +427,21 @@ If Qwen3-TTS was deployed in Phase 4, it's already ready. Just confirm the defau
 
 ```
 Qwen3-TTS is ready! Available speakers:
-  Ryan, Aiden, Vivian, Luna, Aurora, Aria, Nova, Stella, Orion
+  English: Ryan, Aiden
+  Chinese: Vivian, Serena, Uncle_Fu, Dylan, Eric
+  Japanese: Ono_Anna    Korean: Sohee
 
-Default speaker: Ryan (warm male voice)
+Default speaker: Ryan (English)
 
 You can change the speaker per-video or set a default in your brand's voice.json.
-To preview voices: python3 tools/qwen3_tts.py --list-voices
+To preview voices: uv run tools/qwen3_tts.py --list-voices
 ```
+
+### Music
+
+Background music (`tools/music_gen.py`) runs on the Modal `music_gen` app deployed above (about $0.01-0.03 a take);
+nothing more to set up, and no key to ask for. Without Modal, `uv run tools/music_gen.py --setup` deploys it on
+RunPod instead. The ACE-Step 1.5 weights and code are MIT, so commercial use of the music is free: you pay only for the GPU time.
 
 ### ElevenLabs Setup (Optional)
 
@@ -402,10 +486,10 @@ Mention: "You can also use /voice-clone later to clone your own voice for a pers
 Setup Complete!
 
 Prerequisites:
-  [check] Node.js 20.x
+  [check] Node.js 24.x
   [check] Python 3.12
   [check] FFmpeg 7.1
-  [check] pip packages
+  [check] Python deps (uv)
 
 Cloud GPU: Modal
   [check] Speech (Qwen3-TTS) — deployed
@@ -413,8 +497,10 @@ Cloud GPU: Modal
   [check] Image Editing (Qwen-Edit) — deployed
   [check] Upscaling (RealESRGAN) — deployed
   [check] Music (ACE-Step) — deployed
+  [check] Talking Heads (SoulX-FlashHead) — deployed
   [check] Talking Heads (SadTalker) — deployed
   [check] Watermark Removal (ProPainter) — deployed
+  [ ] Video clips (LTX-2) — not deployed (one more command, needs a Hugging Face token)
 
 File Transfer: Cloudflare R2
   [check] Bucket: video-toolkit
@@ -423,10 +509,14 @@ File Transfer: Cloudflare R2
 Voice: Qwen3-TTS (Ryan)
   [check] Test generation successful
 
+Music: Modal music_gen app deployed
+
 ElevenLabs: Not configured (optional)
 
+3D: Blender 5.3 found (optional, experimental) — /video will suggest 3D shots
+
 Cost summary:
-  - Modal: $30/mo free compute (you'll use ~$1-2/mo typical)
+  - Modal: $30/mo free compute; nothing is billed until you call an app
   - R2: Free (10GB storage, zero egress)
   - Qwen3-TTS: Free (runs on Modal compute)
   - ElevenLabs: Not configured
@@ -473,7 +563,10 @@ lines = Path('.env').read_text().splitlines()
 
 ## Error Handling
 
-- If `modal deploy` fails: show the error, suggest checking `modal app logs`, offer to retry
+- If `modal deploy` fails: show the error, suggest checking `uv run modal app logs`, offer to retry
+- If a deploy by hand says `You are using '2026.10'` after a list of image builder versions:
+  export `MODAL_IMAGE_BUILDER_VERSION=2025.06` in that shell and re-run (`modal_setup.py`
+  does this on its own)
 - If R2 test fails: re-check credentials, common issue is wrong bucket name or region
 - If RunPod setup fails: check API key, check account has billing enabled
 - If any step fails, don't block subsequent steps — mark as failed and continue
@@ -486,14 +579,17 @@ lines = Path('.env').read_text().splitlines()
 Use `tools/verify_setup.py` throughout and at the end of setup:
 
 ```bash
-# Quick check (no cloud calls) — use at start to detect current state
-python3 tools/verify_setup.py
+# Check local prerequisites and provider configuration
+uv run tools/verify_setup.py
 
-# With smoke tests (makes cloud GPU calls, ~$0.01) — use at end to verify
-python3 tools/verify_setup.py --test
+# Also check Modal apps, SoulX weights, and R2 connectivity
+uv run tools/verify_setup.py --remote
 
-# Machine-readable — use to programmatically check what's configured
-python3 tools/verify_setup.py --json
+# Include the remote checks and run cloud GPU smoke tests (~$0.01)
+uv run tools/verify_setup.py --test
+
+# Request JSON output in any mode
+uv run tools/verify_setup.py --json
 ```
 
 Run `verify_setup.py --json` at the start of `/setup` to detect current state and skip already-configured phases. Run it with `--test` at the end for the Phase 6 verification.
