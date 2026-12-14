@@ -113,7 +113,7 @@ class SonicGen:
         self.pipe = Sonic(0)
         print("Sonic pipeline loaded")
 
-    @modal.fastapi_endpoint(method="POST")
+    @modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
     def generate(self, request: dict) -> dict:
         import base64
         import shutil
